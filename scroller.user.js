@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Scroller
 // @namespace    scroller-hw96
-// @version      24
+// @version      25
 // @description  Small scroll buttons for manga and long pages. The bar appears on every page and keeps playing on the next chapter.
 // @match        *://manhwaread.com/*
 // @match        *://*.manhwaread.com/*
@@ -27,7 +27,7 @@ window.__scrollerAuto = true;
   if (other) { other.dispatchEvent(new Event('scroller-stop')); return; }
 
   // Raise this number with every update. The start page and the bar show it.
-  var VERSION = '24';
+  var VERSION = '25';
 
   // How Scroller starts:
   // - Bookmark: tapping it starts playing at once, with the saved settings.
@@ -131,7 +131,8 @@ window.__scrollerAuto = true;
     '.mode{width:40px;height:26px;line-height:26px;border-radius:13px;font-size:11px;background:rgba(255,255,255,.14)}' +
     '.mode{white-space:nowrap}.dir{font-size:17px}.nextoff{opacity:.45;text-decoration:line-through}' +
     'span{width:40px;padding:2px 0;text-align:center;font-variant-numeric:tabular-nums;opacity:.85}' +
-    '.big{width:48px;height:48px;line-height:48px;font-size:20px;margin:2px 0}.big:active{background:rgba(255,255,255,.25)}' +
+    '.big{width:48px;height:48px;line-height:48px;font-size:20px;margin:2px 0;-webkit-touch-callout:none;touch-action:none}' +
+    '.big:active,.big.held{background:rgba(255,255,255,.25)}' +
     '.small{width:30px;height:30px;line-height:30px;font-size:14px}.keep{font-size:11px;line-height:1.25}.off{display:none}' +
     'i{width:18px;height:1px;background:rgba(255,255,255,.25);margin:4px 0}' +
     '.ver{font-size:10px;opacity:.6;padding:2px 0 4px;cursor:pointer}' +
@@ -212,10 +213,25 @@ window.__scrollerAuto = true;
   el('i');
   // ▲ and ▼ jump one screen at once, while playing or stopped.
   // Larger buttons, so they are easy to tap while reading.
-  el('button', '▲', 'Back one screen', function () { step(-1); }).className = 'big';
+  // Tap ▲ or ▼ to jump one screen. Hold to move fast (see holdStart).
+  var upBtn = el('button', '▲', 'Back one screen');
+  upBtn.className = 'big';
   var play = el('button', '▶', 'Start scrolling', toggle);
   play.className = 'play big';
-  el('button', '▼', 'Forward one screen', function () { step(1); }).className = 'big';
+  var downBtn = el('button', '▼', 'Forward one screen');
+  downBtn.className = 'big';
+  [[upBtn, -1], [downBtn, 1]].forEach(function (pair) {
+    var b = pair[0], d = pair[1], byPointer = false;
+    b.addEventListener('pointerdown', function (e) {
+      byPointer = true;
+      try { b.setPointerCapture(e.pointerId); } catch (err) {}
+      holdStart(d, b, e);
+    });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (t) { b.addEventListener(t, holdEnd); });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    // A click from the keyboard (no finger or mouse): one jump.
+    b.addEventListener('click', function () { if (byPointer) byPointer = false; else step(d); });
+  });
 
   function short(n) { return n >= 10000 ? n / 1000 + 'k' : String(n); }
 
@@ -356,6 +372,65 @@ window.__scrollerAuto = true;
   }
 
   // Jump one screen now. d is 1 for down, -1 for up.
+  // Hold ▲ or ▼ to move fast. It gets faster the longer you hold, and stops
+  // when you let go. It stops at the top or bottom, and does not go to the
+  // next chapter by itself (tap ▼ at the bottom for that).
+  var hold = null;
+  function holdStart(d, btn, e) {
+    if (e) e.preventDefault();
+    holdEnd();
+    if (!tgt) tgt = pick() || root;
+    hold = { d: d, btn: btn, timer: 0, raf: 0 };
+    // The first jump, as for a tap. At the bottom, ▼ goes to the next chapter.
+    step(d);
+    hold.timer = setTimeout(function () {
+      if (!hold || loading) return;
+      btn.classList.add('held');
+      instant(true);
+      if (mode === 'page') holdJumps(); else holdScroll();
+    }, 400);
+  }
+  // Page mode: jump screen after screen, faster and faster (about 3 to 12 a second).
+  function holdJumps() {
+    var delay = 350;
+    (function again() {
+      if (!hold || loading) return;
+      var before = getY();
+      setY(clamp(before + hold.d * jumpSize()));
+      if (Math.abs(getY() - before) < 1) { holdEnd(); return; }
+      delay = Math.max(80, delay * 0.85);
+      hold.timer = setTimeout(again, delay);
+    })();
+  }
+  // Scroll mode: scroll fast, faster and faster (1,500 up to 20,000 points a second).
+  function holdScroll() {
+    var speed = 1500, prev = 0, still = 0;
+    (function frame(ts) {
+      if (!hold || loading) return;
+      if (prev) {
+        var dt = Math.min(ts - prev, 100);
+        speed = Math.min(20000, speed * Math.pow(2, dt / 700));
+        var before = getY();
+        setY(clamp(before + hold.d * speed * dt / 1000));
+        still = Math.abs(getY() - before) < 1 ? still + dt : 0;
+        if (still > 200) { holdEnd(); return; }
+      }
+      prev = ts;
+      hold.raf = requestAnimationFrame(frame);
+    })(0);
+  }
+  function holdEnd() {
+    if (!hold) return;
+    clearTimeout(hold.timer);
+    cancelAnimationFrame(hold.raf);
+    hold.btn.classList.remove('held');
+    hold = null;
+    // Continue from the new place.
+    if (tgt) pos = getY();
+    prevY = null; stuck = 0; atEnd = 0; waited = 0; last = 0; pendWait = 0;
+    if (!on) instant(false);
+  }
+
   function step(d) {
     if (!tgt) tgt = pick() || root;
     // ▼ at the bottom of the page goes to the next chapter.
@@ -648,7 +723,7 @@ window.__scrollerAuto = true;
 
   function tick(ts) {
     if (!alive) return;
-    if (on && tgt && !loading) {
+    if (on && tgt && !loading && !hold) {
       var dt = last ? ts - last : 0;
       last = ts;
       // The part that scrolls was removed by the site. Find it again.
@@ -712,6 +787,7 @@ window.__scrollerAuto = true;
 
   // Close (the close button, or a second tap on the bookmark).
   function stop() {
+    holdEnd();
     setPlay(false);
     save('scroller-resume', 0);
     alive = false;

@@ -17,11 +17,11 @@ You can also add the Scroller page to your Home Screen (**Share**, then **Add to
 
 ## Version
 
-The start page shows the version (for example "Version 24"). The bar shows it at the top, under the close button (for example "v24"). If the bar shows a lower number than the start page, your bookmark is old: copy it again. Each update raises the number by 1. To change it, edit `VERSION` near the top of `reader.js`, then run `node tools/make-userscript.js` to update the Userscripts version.
+The start page shows the version (for example "Version 25"). The bar shows it at the top, under the close button (for example "v25"). If the bar shows a lower number than the start page, your bookmark is old: copy it again. Each update raises the number by 1. To change it, edit `VERSION` near the top of `reader.js`, then run `node tools/make-userscript.js` to update the Userscripts version.
 
 ### Status panel
 
-Tap the version at the top of the bar (for example "v24") to show or hide the status panel. It shows what Scroller sees: which part of the page scrolls, the place on the page, how long the page has been stuck, images still loading, and the next chapter link it found. If something goes wrong, take a screenshot with the panel open.
+Tap the version at the top of the bar (for example "v25") to show or hide the status panel. It shows what Scroller sees: which part of the page scrolls, the place on the page, how long the page has been stuck, images still loading, and the next chapter link it found. If something goes wrong, take a screenshot with the panel open.
 
 ## Use it
 
@@ -29,7 +29,7 @@ Tap the version at the top of the bar (for example "v24") to show or hide the st
 2. Tap **Scroller** in the Favorites bar. A small bar shows on the left side.
 3. Tap **▶** to start. Tap **❚❚** to stop.
 4. Use **+ −** to change the speed, from 20 to 100,000 points per second (shown as 100k). Use **A+ A−** to change the size, from 10% to 400%.
-5. Tap **▲** or **▼** to jump one screen up or down at once. These work while playing or stopped.
+5. Tap **▲** or **▼** to jump one screen up or down at once. These work while playing or stopped. Hold **▲** or **▼** to move fast: it gets faster the longer you hold, and stops when you let go. In Page mode it jumps screen after screen; in Scroll mode it scrolls. Holding stops at the top or bottom and does not go to the next chapter (tap **▼** at the bottom for that).
 6. Tap the arrow button (**↓** or **↑**) to move down or up. This works in both modes.
 7. Tap **✕**, or tap **Scroller** again, to remove the bar.
 
