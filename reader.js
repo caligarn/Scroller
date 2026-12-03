@@ -10,7 +10,7 @@
   if (other) { other.dispatchEvent(new Event('scroller-stop')); return; }
 
   // Raise this number with every update. The start page and the bar show it.
-  var VERSION = '25';
+  var VERSION = '26';
 
   // How Scroller starts:
   // - Bookmark: tapping it starts playing at once, with the saved settings.
@@ -74,9 +74,37 @@
   var clicked = [];
   var root = document.scrollingElement || document.documentElement;
 
+  // When the size is not 100%, a browser can give the box of an element in
+  // other units than the window (innerHeight, scrollY). Safari and Chrome do
+  // this in different ways. So the code measures it: it adds a hidden box of
+  // 100 points for a moment and reads its size back.
+  // rectF changes getBoundingClientRect values to window units.
+  // boxF changes clientHeight and clientWidth values to window units.
+  var rectF = 1, boxF = 1;
+  function measureUnits() {
+    rectF = boxF = 1;
+    if (size === 100) return;
+    try {
+      var probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:100px;visibility:hidden;pointer-events:none';
+      (document.body || document.documentElement).appendChild(probe);
+      var rect = probe.getBoundingClientRect().height, box = probe.offsetHeight;
+      probe.remove();
+      // On the screen, the box is (size) points tall: 100 points at this size.
+      if (rect > 0) rectF = size / rect;
+      if (box > 0) boxF = size / box;
+    } catch (e) {}
+  }
+  // The box of an element on the screen, in window units.
+  function boxOf(el) {
+    var r = el.getBoundingClientRect();
+    return { top: r.top * rectF, bottom: r.bottom * rectF, left: r.left * rectF, right: r.right * rectF,
+      width: r.width * rectF, height: r.height * rectF };
+  }
+
   // True when the element shows on the screen.
   function onScreen(el, cs) {
-    var r = el.getBoundingClientRect();
+    var r = boxOf(el);
     return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 &&
       r.top < innerHeight && r.left < innerWidth &&
       cs.visibility !== 'hidden' && cs.display !== 'none' && parseFloat(cs.opacity) > 0.05;
@@ -91,7 +119,7 @@
       // (for example a chapter list) is not the page you read.
       // It must also be on the screen. Many sites have a hidden menu with a
       // long chapter list. That menu is not the page you read.
-      if (g > gap && el.clientHeight > innerHeight * 0.7 && el.clientWidth > innerWidth * 0.5) {
+      if (g > gap && el.clientHeight * boxF > innerHeight * 0.7 && el.clientWidth * boxF > innerWidth * 0.5) {
         var cs = getComputedStyle(el);
         if (/(auto|scroll)/.test(cs.overflowY) && onScreen(el, cs)) { best = el; gap = g; }
       }
@@ -236,6 +264,7 @@
     sizeOut.textContent = size + '%';
     document.documentElement.style.zoom = size === 100 ? '' : size / 100;
     host.style.zoom = size === 100 ? '' : 100 / size;
+    measureUnits();
     save('scroller-pps', SPEEDS[si]);
     save('scroller-wait', WAITS[wi]);
     save('scroller-keep', OVERLAPS[oi] === 0 ? -1 : OVERLAPS[oi]);
@@ -291,7 +320,7 @@
     for (var i = 0; i < imgs.length; i++) {
       var im = imgs[i];
       if (!im.getAttribute('src') || im.complete || im.offsetParent === null) continue;
-      var r = im.getBoundingClientRect();
+      var r = boxOf(im);
       if (r.bottom > -vh && r.top < vh * 3) return true;
     }
     return false;
@@ -334,7 +363,7 @@
       if (e === host) return null;
       var p = getComputedStyle(e).position;
       if (p === 'fixed' || p === 'sticky') {
-        var r = e.getBoundingClientRect();
+        var r = boxOf(e);
         return r.height < innerHeight * 0.3 ? r : null;
       }
       e = e.parentElement;
@@ -349,15 +378,22 @@
     var keep = OVERLAPS[oi] / 100;
     if (tgt !== root) return h * (1 - keep);
     var topBar = fixedBarAt(2), bottomBar = fixedBarAt(innerHeight - 2);
-    var top = topBar && topBar.top <= 2 ? topBar.bottom : 0;
-    var bottom = bottomBar && bottomBar.bottom >= innerHeight - 2 ? innerHeight - bottomBar.top : 0;
-    return Math.max(h * 0.3, h - top - bottom) * (1 - keep);
+    // Count a bar only when it sits at the edge of the screen. A bar that
+    // only passes the edge while the page moves is part of the page.
+    var top = topBar && Math.abs(topBar.top) <= 4 ? topBar.bottom : 0;
+    var bottom = bottomBar && Math.abs(bottomBar.bottom - innerHeight) <= 4 ? innerHeight - bottomBar.top : 0;
+    // The bars can never take more than the 30% that fixedBarAt allows each.
+    top = Math.max(0, Math.min(top, h * 0.3));
+    bottom = Math.max(0, Math.min(bottom, h * 0.3));
+    return (h - top - bottom) * (1 - keep);
   }
 
   // Jump one screen now. d is 1 for down, -1 for up.
   // Hold ▲ or ▼ to move fast. It gets faster the longer you hold, and stops
   // when you let go. It stops at the top or bottom, and does not go to the
   // next chapter by itself (tap ▼ at the bottom for that).
+  // A press shorter than this is a tap: one jump. A slow tap must not count as a hold.
+  var HOLD_AFTER = 700;
   var hold = null;
   function holdStart(d, btn, e) {
     if (e) e.preventDefault();
@@ -371,7 +407,7 @@
       btn.classList.add('held');
       instant(true);
       if (mode === 'page') holdJumps(); else holdScroll();
-    }, 400);
+    }, HOLD_AFTER);
   }
   // Page mode: jump screen after screen, faster and faster (about 3 to 12 a second).
   function holdJumps() {
@@ -501,7 +537,8 @@
       'At end: ' + (atEnd / 1000).toFixed(1) + ' s, image wait: ' + (pendWait / 1000).toFixed(1) + ' s\n' +
       'Images loading: ' + imgs + ' of ' + list.length + '\n' +
       'Next: ' + (autoNext ? 'on' : 'OFF') + ', ' + nextSeen + '\n' +
-      'Size: ' + size + '%  Last message: ' + (lastSaid || '-');
+      'Size: ' + size + '%, units ' + rectF.toFixed(2) + ' / ' + boxF.toFixed(2) + '\n' +
+      'Last message: ' + (lastSaid || '-');
   }
   var statusT = setInterval(function () { showStatus(false); }, 300);
 
