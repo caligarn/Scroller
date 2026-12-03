@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Scroller
 // @namespace    scroller-hw96
-// @version      28
+// @version      29
 // @description  Small scroll buttons for manga and long pages. The bar appears on every page and keeps playing on the next chapter.
 // @match        *://manhwaread.com/*
 // @match        *://*.manhwaread.com/*
@@ -27,7 +27,7 @@ window.__scrollerAuto = true;
   if (other) { other.dispatchEvent(new Event('scroller-stop')); return; }
 
   // Raise this number with every update. The start page and the bar show it.
-  var VERSION = '28';
+  var VERSION = '29';
 
   // How Scroller starts:
   // - Bookmark: tapping it starts playing at once, with the saved settings.
@@ -42,8 +42,9 @@ window.__scrollerAuto = true;
     1000, 1500, 2000, 3000, 4000, 5000, 7500, 10000, 15000, 20000, 30000, 50000, 75000, 100000];
 
   // Page mode: wait times in seconds between jumps.
-  // Steps of 0.25 s up to 3 s, 0.5 s up to 6 s, 1 s up to 12 s, then larger.
-  var WAITS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.5, 4, 4.5, 5, 5.5, 6,
+  // 0.05 s and 0.1 s for very fast reading. Then steps of 0.25 s up to 3 s,
+  // 0.5 s up to 6 s, 1 s up to 12 s, then larger.
+  var WAITS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.5, 4, 4.5, 5, 5.5, 6,
     7, 8, 9, 10, 11, 12, 15, 20, 25, 30, 45, 60];
   // Each jump moves this part of the screen. The last line stays in view.
   // Page mode: each jump keeps this part of the screen in view (in percent),
