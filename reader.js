@@ -10,7 +10,7 @@
   if (other) { other.dispatchEvent(new Event('scroller-stop')); return; }
 
   // Raise this number with every update. The start page and the bar show it.
-  var VERSION = '23';
+  var VERSION = '24';
 
   // How Scroller starts:
   // - Bookmark: tapping it starts playing at once, with the saved settings.
@@ -110,13 +110,14 @@
     '-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;font:13px -apple-system,system-ui,sans-serif;' +
     '-webkit-user-select:none;user-select:none;box-shadow:0 4px 16px rgba(0,0,0,.3)}' +
     'button{all:unset;width:36px;height:36px;border-radius:50%;text-align:center;line-height:36px;font-size:15px;font-weight:600;color:#fff;cursor:pointer;touch-action:manipulation}' +
-    'button:active{background:rgba(255,255,255,.18)}.play{background:#0a5cff}' +
+    'button:active{background:rgba(255,255,255,.18)}.play{background:#0a5cff}.play.big:active{background:#3a7bff}' +
     '.mode{width:40px;height:26px;line-height:26px;border-radius:13px;font-size:11px;background:rgba(255,255,255,.14)}' +
     '.mode{white-space:nowrap}.dir{font-size:17px}.nextoff{opacity:.45;text-decoration:line-through}' +
     'span{width:40px;padding:2px 0;text-align:center;font-variant-numeric:tabular-nums;opacity:.85}' +
+    '.big{width:48px;height:48px;line-height:48px;font-size:20px;margin:2px 0}.big:active{background:rgba(255,255,255,.25)}' +
     '.small{width:30px;height:30px;line-height:30px;font-size:14px}.keep{font-size:11px;line-height:1.25}.off{display:none}' +
     'i{width:18px;height:1px;background:rgba(255,255,255,.25);margin:4px 0}' +
-    '.ver{font-size:9px;opacity:.5;padding:4px 0 2px;cursor:pointer}' +
+    '.ver{font-size:10px;opacity:.6;padding:2px 0 4px;cursor:pointer}' +
     '.dbg{display:none;position:absolute;left:60px;bottom:0;width:250px;white-space:pre-wrap;padding:8px 10px;' +
     'border-radius:10px;background:rgba(20,20,24,.9);color:#fff;font:11px/1.45 ui-monospace,Menlo,monospace}' +
     '.note{display:none;position:absolute;left:60px;top:50%;transform:translateY(-50%);white-space:nowrap;padding:8px 12px;' +
@@ -145,6 +146,13 @@
   }
 
   el('button', '✕', 'Close', stop);
+  // Tap the version to show or hide the status panel. It shows what Scroller sees.
+  var verEl = el('span', 'v' + VERSION, 'Version ' + VERSION + '. Tap to show status', function () {
+    status = !status;
+    dbg.style.display = status ? 'block' : 'none';
+    showStatus(true);
+  });
+  verEl.className = 'ver';
   el('i');
   var modeBtn = el('button', '', '', function () {
     mode = mode === 'scroll' ? 'page' : 'scroll';
@@ -186,17 +194,11 @@
   el('button', 'A−', 'Smaller', function () { zi = Math.max(0, zi - 1); size = SIZES[zi]; update(); });
   el('i');
   // ▲ and ▼ jump one screen at once, while playing or stopped.
-  el('button', '▲', 'Back one screen', function () { step(-1); });
+  // Larger buttons, so they are easy to tap while reading.
+  el('button', '▲', 'Back one screen', function () { step(-1); }).className = 'big';
   var play = el('button', '▶', 'Start scrolling', toggle);
-  play.className = 'play';
-  el('button', '▼', 'Forward one screen', function () { step(1); });
-  // Tap the version to show or hide the status panel. It shows what Scroller sees.
-  var verEl = el('span', 'v' + VERSION, 'Version ' + VERSION + '. Tap to show status', function () {
-    status = !status;
-    dbg.style.display = status ? 'block' : 'none';
-    showStatus(true);
-  });
-  verEl.className = 'ver';
+  play.className = 'play big';
+  el('button', '▼', 'Forward one screen', function () { step(1); }).className = 'big';
 
   function short(n) { return n >= 10000 ? n / 1000 + 'k' : String(n); }
 

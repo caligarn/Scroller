@@ -17,11 +17,11 @@ You can also add the Scroller page to your Home Screen (**Share**, then **Add to
 
 ## Version
 
-The start page shows the version (for example "Version 23"). The bar shows it at the bottom (for example "v23"). If the bar shows a lower number than the start page, your bookmark is old: copy it again. Each update raises the number by 1. To change it, edit `VERSION` near the top of `reader.js`, then run `node tools/make-userscript.js` to update the Userscripts version.
+The start page shows the version (for example "Version 24"). The bar shows it at the top, under the close button (for example "v24"). If the bar shows a lower number than the start page, your bookmark is old: copy it again. Each update raises the number by 1. To change it, edit `VERSION` near the top of `reader.js`, then run `node tools/make-userscript.js` to update the Userscripts version.
 
 ### Status panel
 
-Tap the version at the bottom of the bar (for example "v23") to show or hide the status panel. It shows what Scroller sees: which part of the page scrolls, the place on the page, how long the page has been stuck, images still loading, and the next chapter link it found. If something goes wrong, take a screenshot with the panel open.
+Tap the version at the top of the bar (for example "v24") to show or hide the status panel. It shows what Scroller sees: which part of the page scrolls, the place on the page, how long the page has been stuck, images still loading, and the next chapter link it found. If something goes wrong, take a screenshot with the panel open.
 
 ## Use it
 
