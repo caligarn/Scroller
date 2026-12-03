@@ -10,7 +10,7 @@
   if (other) { other.dispatchEvent(new Event('scroller-stop')); return; }
 
   // Raise this number with every update. The start page and the bar show it.
-  var VERSION = '29';
+  var VERSION = '30';
 
   // How Scroller starts:
   // - Bookmark: tapping it starts playing at once, with the saved settings.
@@ -145,24 +145,24 @@
     '-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;font:13px -apple-system,system-ui,sans-serif;' +
     '-webkit-user-select:none;user-select:none;box-shadow:0 4px 16px rgba(0,0,0,.3)}' +
     'button{all:unset;width:36px;height:36px;border-radius:50%;text-align:center;line-height:36px;font-size:15px;font-weight:600;color:#fff;cursor:pointer;touch-action:manipulation}' +
-    'button:active{background:rgba(255,255,255,.18)}.play{background:#0a5cff}.play.big:active{background:#3a7bff}' +
+    'button:active{background:rgba(255,255,255,.18)}.play{background:#0a5cff}' +
     '.mode{width:40px;height:26px;line-height:26px;border-radius:13px;font-size:11px;background:rgba(255,255,255,.14)}' +
     '.mode{white-space:nowrap}.dir{font-size:17px}.nextoff{opacity:.45;text-decoration:line-through}' +
     '.more{display:flex;flex-direction:column;align-items:center;gap:2px}.toggle{height:28px;line-height:24px;font-size:20px}.toggle.on{background:rgba(255,255,255,.14)}' +
     'span{width:40px;padding:2px 0;text-align:center;font-variant-numeric:tabular-nums;opacity:.85}' +
-    '.big{width:48px;height:48px;line-height:48px;font-size:20px;margin:2px 0;-webkit-touch-callout:none;touch-action:none;position:relative}' +
+    '.big{width:64px;height:64px;line-height:64px;font-size:27px;margin:2px 0;-webkit-touch-callout:none;touch-action:none;position:relative}' +
     // The touch area of ▲, ▶, and ▼ is larger than the button you see: it goes
     // to the edge of the bar and past it, and fills the gaps between the buttons.
     // So a press that is a little off still counts, and does not hit another button.
-    '.big::after{content:"";position:absolute;left:-15px;right:-15px;top:-3px;bottom:-3px}' +
-    '.up::after{top:-12px}.down::after{bottom:-12px}.gap{margin-bottom:12px}' +
-    '.big:active,.big.held{background:rgba(255,255,255,.25)}' +
+    '.big::after{content:"";position:absolute;left:-26px;right:-26px;top:-3px;bottom:-3px}' +
+    '.up::after{top:-14px}.down::after{bottom:-22px}.gap{margin-bottom:14px}' +
+    '.big.pressed,.big.held{background:rgba(255,255,255,.25)}.play.pressed{background:#3a7bff}' +
     '.small{width:30px;height:30px;line-height:30px;font-size:14px}.keep{font-size:11px;line-height:1.25}.off{display:none}' +
     'i{width:18px;height:1px;background:rgba(255,255,255,.25);margin:4px 0}' +
     '.ver{font-size:10px;opacity:.6;padding:2px 0 4px;cursor:pointer}' +
-    '.dbg{display:none;position:absolute;left:66px;bottom:0;width:250px;white-space:pre-wrap;padding:8px 10px;' +
+    '.dbg{display:none;position:absolute;left:82px;bottom:0;width:250px;white-space:pre-wrap;padding:8px 10px;' +
     'border-radius:10px;background:rgba(20,20,24,.9);color:#fff;font:11px/1.45 ui-monospace,Menlo,monospace}' +
-    '.note{display:none;position:absolute;left:66px;top:50%;transform:translateY(-50%);white-space:nowrap;padding:8px 12px;' +
+    '.note{display:none;position:absolute;left:82px;top:50%;transform:translateY(-50%);white-space:nowrap;padding:8px 12px;' +
     'border-radius:10px;background:rgba(20,20,24,.85);color:#fff;font:13px -apple-system,system-ui,sans-serif}';
   // Some sites block style tags. A constructed style sheet still works there.
   try {
@@ -263,22 +263,39 @@
   // Tap ▲ or ▼ to jump one screen. Hold to move fast (see holdStart).
   var upBtn = el('button', '▲', 'Back one screen');
   upBtn.className = 'big up';
-  var play = el('button', '▶', 'Start scrolling', toggle);
+  var play = el('button', '▶', 'Start scrolling');
   play.className = 'play big';
   var downBtn = el('button', '▼', 'Forward one screen');
   downBtn.className = 'big down';
-  [[upBtn, -1], [downBtn, 1]].forEach(function (pair) {
-    var b = pair[0], d = pair[1], byPointer = false;
+  // barPressAt: the time of the last press on one of these buttons.
+  var barPressAt = 0;
+  function prevent(e) { if (e.cancelable) e.preventDefault(); }
+  // The three large buttons work from the press and the release of the finger,
+  // not from a "click". So a finger makes no click, and Safari gets no double
+  // tap that could zoom the page. onKey is for a click from a keyboard.
+  function bigButton(b, onDown, onUp, onKeyClick) {
+    var pressed = false, at = 0;
     b.addEventListener('pointerdown', function (e) {
-      byPointer = true;
+      pressed = true; at = barPressAt = Date.now();
+      b.classList.add('pressed');
       try { b.setPointerCapture(e.pointerId); } catch (err) {}
-      holdStart(d, b, e);
+      if (onDown) onDown(e);
     });
-    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (t) { b.addEventListener(t, holdEnd); });
-    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-    // A click from the keyboard (no finger or mouse): one jump.
-    b.addEventListener('click', function () { if (byPointer) byPointer = false; else step(d); });
-  });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (t) {
+      b.addEventListener(t, function (e) {
+        if (!pressed) return;
+        pressed = false; at = barPressAt = Date.now();
+        b.classList.remove('pressed');
+        if (onUp) onUp(e, t === 'pointerup');
+      });
+    });
+    b.addEventListener('contextmenu', prevent);
+    b.addEventListener('touchend', prevent, { passive: false });
+    b.addEventListener('click', function () { if (Date.now() - at > 700) onKeyClick(); });
+  }
+  bigButton(upBtn, function (e) { holdStart(-1, upBtn, e); }, function () { holdEnd(); }, function () { step(-1); });
+  bigButton(downBtn, function (e) { holdStart(1, downBtn, e); }, function () { holdEnd(); }, function () { step(1); });
+  bigButton(play, null, function (e, real) { if (real) toggle(); }, function () { toggle(); });
 
   function short(n) { return n >= 10000 ? n / 1000 + 'k' : String(n); }
 
@@ -328,8 +345,8 @@
     host.style.left = right ? 'auto' : 'max(10px,env(safe-area-inset-left))';
     host.style.right = right ? 'max(10px,env(safe-area-inset-right))' : 'auto';
     [note, dbg].forEach(function (p) {
-      p.style.left = right ? 'auto' : '66px';
-      p.style.right = right ? '66px' : 'auto';
+      p.style.left = right ? 'auto' : '82px';
+      p.style.right = right ? '82px' : 'auto';
     });
     bar.style.transform = '';
     var h = bar.offsetHeight, room = innerHeight - 16;
@@ -340,8 +357,12 @@
   // Keep the screen on while the page scrolls.
   function wake(v) {
     try {
-      if (v && navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { lock = l; }, function () {});
-      else if (!v && lock) { lock.release(); lock = null; }
+      if (v && navigator.wakeLock) {
+        navigator.wakeLock.request('screen').then(function (l) {
+          // You paused before the lock came: give it back, so the screen can sleep.
+          if (on && alive) { if (lock) lock.release(); lock = l; } else l.release();
+        }, function () {});
+      } else if (!v && lock) { lock.release(); lock = null; }
     } catch (e) {}
   }
   function onVisible() {
@@ -461,6 +482,8 @@
   function holdStart(d, btn, e) {
     if (e) e.preventDefault();
     holdEnd();
+    // The next chapter is on its way. A second press must not skip a chapter.
+    if (loading) return;
     if (!tgt) tgt = pick() || root;
     hold = { d: d, btn: btn, timer: 0, raf: 0 };
     // The first jump, as for a tap. At the bottom, ▼ goes to the next chapter.
@@ -514,6 +537,8 @@
   }
 
   function step(d) {
+    // The next chapter is on its way. A second press must not skip a chapter.
+    if (loading) return;
     if (!tgt) tgt = pick() || root;
     // ▼ at the bottom of the page goes to the next chapter.
     if (d > 0 && atBottom()) { goNext(); return; }
@@ -728,6 +753,11 @@
   // Get the next chapter early, when the end of this chapter is near. The
   // change at the end is then almost at once. The first images load early too.
   var pre = null, preAt = 0, preCheck = 0;
+  // pushed: a chapter was loaded into this page, and the address was changed.
+  // The Back button of Safari then changes only the address. So load that page.
+  var pushed = false;
+  function onPop() { if (pushed) location.reload(); }
+  window.addEventListener('popstate', onPop);
   // About how many screens are left before the end of the page.
   function screensLeft() {
     if (tgt !== root) return (tgt.scrollHeight - tgt.clientHeight - tgt.scrollTop) / Math.max(1, tgt.clientHeight);
@@ -746,7 +776,7 @@
       if (!guess || visited.indexOf(guess.url) >= 0) return;
       url = guess.url; num = guess.num;
     }
-    var mine = pre = { url: url, promise: fetchChapter(url, num), ready: false, imgs: [] };
+    var mine = pre = { url: url, from: location.href, promise: fetchChapter(url, num), ready: false, imgs: [] };
     mine.promise.then(function (got) {
       mine.ready = true;
       var list = got.doc.body.querySelectorAll('img[src]');
@@ -757,7 +787,11 @@
           mine.imgs.push(im);
         } catch (e) {}
       }
-    }, function () {});
+    }, function (e) {
+      // It did not load in time. Forget it, so the end of the chapter tries again.
+      // "none" stays: it means there is no next chapter.
+      if (pre === mine && !(e && e.message === 'none')) pre = null;
+    });
   }
 
   // Load the next chapter into this page, so Scroller keeps running.
@@ -775,6 +809,7 @@
       var newImgs = doc.body.querySelectorAll('img').length;
       if (oldImgs >= 3 && newImgs < oldImgs * 0.3) throw new Error('scripts');
       history.pushState(null, '', got.url);
+      pushed = true;
       visited.push(got.url.split('#')[0]);
       if (doc.title) document.title = doc.title;
       document.body.className = doc.body.className;
@@ -877,9 +912,37 @@
     var away = right ? e.clientX < innerWidth / 2 : e.clientX > innerWidth / 2;
     if (!away || isControl(e.target)) return;
     toggle();
+    tapActedAt = Date.now();
     say(on ? 'Playing' : 'Paused. Tap the page to continue');
   }
   function onTapCancel() { tapStart = null; }
+
+  // Guards against an accidental zoom of the page. Safari zooms on a double
+  // tap. Presses that are meant for the bar must never count as one:
+  // - a touch next to the bar (a near miss) is taken away from the page,
+  // - a touch on the page just after a press on the bar is taken away too,
+  // - a tap that paused or continued makes no click on the page.
+  var tapActedAt = 0, NEAR = 40;
+  function nearBar(x, y) {
+    var r = bar.getBoundingClientRect();
+    return x > r.left - NEAR && x < r.right + NEAR && y > r.top - NEAR && y < r.bottom + NEAR;
+  }
+  function onTouchEnd(e) {
+    fingers = e.touches ? e.touches.length : 0;
+    if (e.target === host) return;   // the bar handles its own touches
+    var t = e.changedTouches && e.changedTouches[0], now = Date.now();
+    if (now - tapActedAt < 150 || now - barPressAt < 400 || (t && nearBar(t.clientX, t.clientY))) prevent(e);
+  }
+  // Two fingers (a pinch) while you press the bar: no zoom.
+  function onGesture(e) { if (hold || Date.now() - barPressAt < 800) prevent(e); }
+  // fingers: how many fingers are on the screen. A finger that holds the page
+  // in place must not look like the end of the chapter.
+  var fingers = 0, touchAt = 0;
+  function onTouchStart(e) { fingers = e.touches ? e.touches.length : 1; touchAt = Date.now(); }
+  document.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
+  document.addEventListener('touchend', onTouchEnd, { capture: true, passive: false });
+  document.addEventListener('touchcancel', onTouchEnd, { capture: true, passive: false });
+  document.addEventListener('gesturestart', onGesture, { capture: true, passive: false });
   function onResize() { place(); }
   document.addEventListener('pointerdown', onTapDown, { capture: true, passive: true });
   document.addEventListener('pointerup', onTapUp, { capture: true, passive: true });
@@ -907,6 +970,8 @@
         var y = getY(), h = screenH();
         // Near the end of the chapter (3 screens or less), get the next chapter early.
         var now = Date.now();
+        // The site changed the page by itself: the early chapter is out of date.
+        if (pre && pre.from !== location.href) pre = null;
         if (dir > 0 && autoNext && !pre && now - preCheck > 500 && now - preAt > 3000) {
           preCheck = now;
           if (screensLeft() < 3) preload();
@@ -917,6 +982,8 @@
         if (prevY === null) prevY = y;
         if (Math.abs(y - prevY) >= 0.5) { stuck = 0; prevY = y; movedAt = Date.now(); }
         else if (tried) stuck = mode === 'page' ? 1000 : stuck + dt;
+        // A finger holds the page (for up to 4 seconds): this is not the end.
+        if (fingers > 0 && Date.now() - touchAt < 4000) stuck = 0;
         // The page does not follow. Continue from the real place, so the code
         // does not run ahead.
         if (stuck >= 200) pos = y;
@@ -970,6 +1037,11 @@
     alive = false;
     window.removeEventListener('pagehide', onLeave);
     window.removeEventListener('resize', onResize);
+    window.removeEventListener('popstate', onPop);
+    document.removeEventListener('touchstart', onTouchStart, { capture: true });
+    document.removeEventListener('touchend', onTouchEnd, { capture: true });
+    document.removeEventListener('touchcancel', onTouchEnd, { capture: true });
+    document.removeEventListener('gesturestart', onGesture, { capture: true });
     document.removeEventListener('pointerdown', onTapDown, { capture: true });
     document.removeEventListener('pointerup', onTapUp, { capture: true });
     document.removeEventListener('pointercancel', onTapCancel, { capture: true });
