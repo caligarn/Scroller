@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Scroller
 // @namespace    scroller-hw96
-// @version      26
+// @version      27
 // @description  Small scroll buttons for manga and long pages. The bar appears on every page and keeps playing on the next chapter.
 // @match        *://manhwaread.com/*
 // @match        *://*.manhwaread.com/*
@@ -27,7 +27,7 @@ window.__scrollerAuto = true;
   if (other) { other.dispatchEvent(new Event('scroller-stop')); return; }
 
   // Raise this number with every update. The start page and the bar show it.
-  var VERSION = '26';
+  var VERSION = '27';
 
   // How Scroller starts:
   // - Bookmark: tapping it starts playing at once, with the saved settings.
@@ -74,6 +74,12 @@ window.__scrollerAuto = true;
   var dir = load('scroller-up', 0) ? -1 : 1;
   // autoNext: at the end of a page, go to the next chapter. On at first.
   var autoNext = load('scroller-next', 1) === 1, loading = false, visited = [location.href.split('#')[0]];
+  // open: the settings show. With the settings closed, the bar shows only ▲, ▶, and ▼.
+  var open = load('scroller-open', 0) === 1;
+  // right: the bar is on the right side of the screen.
+  var right = load('scroller-right', 0) === 1;
+  // tapOn: a tap on the page pauses or continues.
+  var tapOn = load('scroller-tap', 1) === 1;
   var on = false, alive = true, last = 0, lock = null, tgt = null;
   // pos is the exact position. Safari rounds scroll steps, so the code keeps its own.
   var pos = 0, atEnd = 0, stuck = 0, byHand = false, pendWait = 0;
@@ -158,15 +164,16 @@ window.__scrollerAuto = true;
     'button:active{background:rgba(255,255,255,.18)}.play{background:#0a5cff}.play.big:active{background:#3a7bff}' +
     '.mode{width:40px;height:26px;line-height:26px;border-radius:13px;font-size:11px;background:rgba(255,255,255,.14)}' +
     '.mode{white-space:nowrap}.dir{font-size:17px}.nextoff{opacity:.45;text-decoration:line-through}' +
+    '.more{display:flex;flex-direction:column;align-items:center;gap:2px}.toggle{height:28px;line-height:24px;font-size:20px}.toggle.on{background:rgba(255,255,255,.14)}' +
     'span{width:40px;padding:2px 0;text-align:center;font-variant-numeric:tabular-nums;opacity:.85}' +
     '.big{width:48px;height:48px;line-height:48px;font-size:20px;margin:2px 0;-webkit-touch-callout:none;touch-action:none}' +
     '.big:active,.big.held{background:rgba(255,255,255,.25)}' +
     '.small{width:30px;height:30px;line-height:30px;font-size:14px}.keep{font-size:11px;line-height:1.25}.off{display:none}' +
     'i{width:18px;height:1px;background:rgba(255,255,255,.25);margin:4px 0}' +
     '.ver{font-size:10px;opacity:.6;padding:2px 0 4px;cursor:pointer}' +
-    '.dbg{display:none;position:absolute;left:60px;bottom:0;width:250px;white-space:pre-wrap;padding:8px 10px;' +
+    '.dbg{display:none;position:absolute;left:66px;bottom:0;width:250px;white-space:pre-wrap;padding:8px 10px;' +
     'border-radius:10px;background:rgba(20,20,24,.9);color:#fff;font:11px/1.45 ui-monospace,Menlo,monospace}' +
-    '.note{display:none;position:absolute;left:60px;top:50%;transform:translateY(-50%);white-space:nowrap;padding:8px 12px;' +
+    '.note{display:none;position:absolute;left:66px;top:50%;transform:translateY(-50%);white-space:nowrap;padding:8px 12px;' +
     'border-radius:10px;background:rgba(20,20,24,.85);color:#fff;font:13px -apple-system,system-ui,sans-serif}';
   // Some sites block style tags. A constructed style sheet still works there.
   try {
@@ -182,15 +189,26 @@ window.__scrollerAuto = true;
   var bar = document.createElement('div');
   bar.className = 'bar';
   shadow.appendChild(bar);
+  var into = bar;
   function el(tag, text, label, fn) {
     var e = document.createElement(tag);
     if (text) e.textContent = text;
     if (label) e.setAttribute('aria-label', label);
     if (fn) e.addEventListener('click', fn);
-    bar.appendChild(e);
+    into.appendChild(e);
     return e;
   }
 
+  // The top button opens or closes the settings.
+  var moreBtn = el('button', '⋯', '', function () {
+    open = !open;
+    update();
+  });
+  moreBtn.className = 'toggle';
+  var more = document.createElement('div');
+  more.className = 'more';
+  bar.appendChild(more);
+  into = more;
   el('button', '✕', 'Close', stop);
   // Tap the version to show or hide the status panel. It shows what Scroller sees.
   var verEl = el('span', 'v' + VERSION, 'Version ' + VERSION + '. Tap to show status', function () {
@@ -216,6 +234,16 @@ window.__scrollerAuto = true;
     autoNext = !autoNext;
     update();
   });
+  // A tap on the page pauses or continues. Turn it off if a site needs taps on the page.
+  var tapBtn = el('button', 'Tap', '', function () {
+    tapOn = !tapOn;
+    update();
+  });
+  // Move the bar to the other side of the screen.
+  var sideBtn = el('button', '', '', function () {
+    right = !right;
+    update();
+  });
   // + makes the number larger. In Scroll mode it is the speed. In Page mode it is the wait in seconds.
   el('button', '+', 'Increase', function () {
     if (mode === 'page') wi = Math.min(WAITS.length - 1, wi + 1); else si = Math.min(SPEEDS.length - 1, si + 1);
@@ -239,6 +267,7 @@ window.__scrollerAuto = true;
   var sizeOut = el('span');
   el('button', 'A−', 'Smaller', function () { zi = Math.max(0, zi - 1); size = SIZES[zi]; update(); });
   el('i');
+  into = bar;
   // ▲ and ▼ jump one screen at once, while playing or stopped.
   // Larger buttons, so they are easy to tap while reading.
   // Tap ▲ or ▼ to jump one screen. Hold to move fast (see holdStart).
@@ -277,11 +306,23 @@ window.__scrollerAuto = true;
     dirBtn.textContent = dir > 0 ? '↓' : '↑';
     nextBtn.className = autoNext ? 'mode' : 'mode nextoff';
     nextBtn.setAttribute('aria-label', autoNext ? 'Next chapter: on. Tap to turn off' : 'Next chapter: off. Tap to turn on');
+    tapBtn.className = tapOn ? 'mode' : 'mode nextoff';
+    tapBtn.setAttribute('aria-label', tapOn ? 'Tap the page to pause: on. Tap to turn off' : 'Tap the page to pause: off. Tap to turn on');
+    sideBtn.className = 'mode';
+    sideBtn.textContent = right ? 'Right' : 'Left';
+    sideBtn.setAttribute('aria-label', right ? 'The bar is on the right. Tap to move it to the left' : 'The bar is on the left. Tap to move it to the right');
+    if (open) more.classList.remove('off'); else more.classList.add('off');
+    moreBtn.setAttribute('aria-label', open ? 'Hide the settings' : 'Show the settings');
+    moreBtn.className = open ? 'toggle on' : 'toggle';
     dirBtn.setAttribute('aria-label', dir > 0 ? 'Moving down. Tap to move up' : 'Moving up. Tap to move down');
     sizeOut.textContent = size + '%';
     document.documentElement.style.zoom = size === 100 ? '' : size / 100;
     host.style.zoom = size === 100 ? '' : 100 / size;
     measureUnits();
+    place();
+    save('scroller-open', open ? 1 : 2);
+    save('scroller-right', right ? 1 : 2);
+    save('scroller-tap', tapOn ? 1 : 2);
     save('scroller-pps', SPEEDS[si]);
     save('scroller-wait', WAITS[wi]);
     save('scroller-keep', OVERLAPS[oi] === 0 ? -1 : OVERLAPS[oi]);
@@ -289,6 +330,21 @@ window.__scrollerAuto = true;
     save('scroller-size', size);
     save('scroller-up', dir < 0 ? 1 : 0);
     save('scroller-next', autoNext ? 1 : 2);
+  }
+
+  // Put the bar on its side of the screen. If the bar is taller than the
+  // screen (settings open on a small screen), make it smaller so it fits.
+  function place() {
+    host.style.left = right ? 'auto' : 'max(10px,env(safe-area-inset-left))';
+    host.style.right = right ? 'max(10px,env(safe-area-inset-right))' : 'auto';
+    [note, dbg].forEach(function (p) {
+      p.style.left = right ? 'auto' : '66px';
+      p.style.right = right ? '66px' : 'auto';
+    });
+    bar.style.transform = '';
+    var h = bar.offsetHeight, room = innerHeight - 16;
+    bar.style.transformOrigin = (right ? 'right' : 'left') + ' center';
+    if (h > room && room > 100) bar.style.transform = 'scale(' + (room / h).toFixed(3) + ')';
   }
 
   // Keep the screen on while the page scrolls.
@@ -554,6 +610,7 @@ window.__scrollerAuto = true;
       'At end: ' + (atEnd / 1000).toFixed(1) + ' s, image wait: ' + (pendWait / 1000).toFixed(1) + ' s\n' +
       'Images loading: ' + imgs + ' of ' + list.length + '\n' +
       'Next: ' + (autoNext ? 'on' : 'OFF') + ', ' + nextSeen + '\n' +
+      'Loaded early: ' + (pre ? (pre.ready ? 'yes' : 'in progress') : 'no') + '\n' +
       'Size: ' + size + '%, units ' + rectF.toFixed(2) + ' / ' + boxF.toFixed(2) + '\n' +
       'Last message: ' + (lastSaid || '-');
   }
@@ -654,27 +711,74 @@ window.__scrollerAuto = true;
     location.href = url;
   }
 
-  // Load the next chapter into this page, so Scroller keeps running.
-  // If that does not work on this site, open it as a new page.
+  // Get a chapter from the site. Gives { url, doc }.
   // guessNum is set when the address is a guess (address + 1).
-  function loadNext(url, guessNum) {
-    loading = true;
-    visited.push(url);
-    // Stop waiting if the site does not answer in time. Then open it as a new page.
+  function fetchChapter(url, guessNum) {
+    // Stop waiting if the site does not answer in time.
     var ctrl = window.AbortController ? new AbortController() : null;
     var limit = setTimeout(function () { if (ctrl) ctrl.abort(); }, LOAD_LIMIT);
-    fetch(url, { credentials: 'include', signal: ctrl ? ctrl.signal : undefined }).then(function (r) {
-      clearTimeout(limit);
+    function done() { clearTimeout(limit); }
+    return fetch(url, { credentials: 'include', signal: ctrl ? ctrl.signal : undefined }).then(function (r) {
       // A guessed address that does not exist, or that sends you back to
       // another page (for example the title page): there is no next chapter.
       if (guessNum && (r.status === 404 || r.status === 410 || (r.redirected && r.url.indexOf(guessNum) < 0))) {
         throw new Error('none');
       }
       if (!r.ok || new URL(r.url).origin !== location.origin) throw new Error('not ok');
-      return r.text().then(function (html) { return { html: html, url: r.url }; });
-    }).then(function (got) {
-      var doc = new DOMParser().parseFromString(got.html, 'text/html');
-      if (!doc.body || !doc.body.children.length) throw new Error('empty');
+      return r.text().then(function (html) {
+        done();
+        var doc = new DOMParser().parseFromString(html, 'text/html');
+        if (!doc.body || !doc.body.children.length) throw new Error('empty');
+        fixImages(doc.body);
+        return { url: r.url, doc: doc };
+      });
+    }).catch(function (e) { done(); throw e; });
+  }
+
+  // Get the next chapter early, when the end of this chapter is near. The
+  // change at the end is then almost at once. The first images load early too.
+  var pre = null, preAt = 0, preCheck = 0;
+  // About how many screens are left before the end of the page.
+  function screensLeft() {
+    if (tgt !== root) return (tgt.scrollHeight - tgt.clientHeight - tgt.scrollTop) / Math.max(1, tgt.clientHeight);
+    var end = Math.max(document.body ? boxOf(document.body).bottom : 0, boxOf(document.documentElement).bottom);
+    return (end - innerHeight) / Math.max(1, innerHeight);
+  }
+  function preload() {
+    preAt = Date.now();
+    var next = findNext(), url, num;
+    if (next) {
+      // A button that runs the site's own code cannot be loaded early.
+      if (!next.url || next.el.nodeName === 'BUTTON') return;
+      url = next.url;
+    } else {
+      var guess = guessNext();
+      if (!guess || visited.indexOf(guess.url) >= 0) return;
+      url = guess.url; num = guess.num;
+    }
+    var mine = pre = { url: url, promise: fetchChapter(url, num), ready: false, imgs: [] };
+    mine.promise.then(function (got) {
+      mine.ready = true;
+      var list = got.doc.body.querySelectorAll('img[src]');
+      for (var i = 0; i < list.length && i < 8; i++) {
+        try {
+          var im = new Image();
+          im.src = new URL(list[i].getAttribute('src'), got.url).href;
+          mine.imgs.push(im);
+        } catch (e) {}
+      }
+    }, function () {});
+  }
+
+  // Load the next chapter into this page, so Scroller keeps running.
+  // If that does not work on this site, open it as a new page.
+  function loadNext(url, guessNum) {
+    loading = true;
+    visited.push(url);
+    var early = pre && pre.url === url ? pre.promise : null;
+    pre = null; preAt = 0;
+    (early || fetchChapter(url, guessNum)).then(function (got) {
+      var doc = got.doc;
       // A site that adds its images with its own code sends a page with few
       // images. The site's code does not run here, so open it as a new page.
       var oldImgs = document.body.querySelectorAll('img').length;
@@ -709,7 +813,6 @@ window.__scrollerAuto = true;
         if (maxY() < innerHeight * 0.2) openNext(here);
       })();
     }).catch(function (e) {
-      clearTimeout(limit);
       loading = false;
       if (!alive) return;
       if (e && e.message === 'none') {
@@ -752,6 +855,47 @@ window.__scrollerAuto = true;
   // When you scroll by hand, scrolling continues from your new place.
   function onHand() { byHand = true; }
 
+  // Tap the page to pause or continue. Only the half of the screen away from
+  // the bar counts, and only a short tap that does not move. A tap on a link,
+  // a button, or another control of the site does its normal work.
+  var tapStart = null;
+  function isControl(n) {
+    var first = n;
+    for (; n && n.nodeType === 1 && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+      if (/^(A|BUTTON|INPUT|SELECT|TEXTAREA|LABEL|SUMMARY|VIDEO|AUDIO|IFRAME)$/.test(n.nodeName)) return true;
+      if (n.isContentEditable || n.hasAttribute('onclick')) return true;
+      if (/^(button|link|menuitem|tab|checkbox|switch|slider)$/.test(n.getAttribute('role') || '')) return true;
+    }
+    // Sites mark other things you can tap with a "pointer" cursor. Some sites
+    // set it on the whole page; then it tells nothing.
+    try {
+      if (first && first.nodeType === 1 && getComputedStyle(first).cursor === 'pointer' &&
+          getComputedStyle(document.body).cursor !== 'pointer') return true;
+    } catch (e) {}
+    return false;
+  }
+  function onTapDown(e) {
+    tapStart = null;
+    if (!tapOn || !e.isPrimary || e.button > 0 || e.target === host) return;
+    tapStart = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId };
+  }
+  function onTapUp(e) {
+    var st = tapStart;
+    tapStart = null;
+    if (!st || e.pointerId !== st.id || e.target === host || loading || hold) return;
+    if (Date.now() - st.t > 350 || Math.abs(e.clientX - st.x) > 10 || Math.abs(e.clientY - st.y) > 10) return;
+    var away = right ? e.clientX < innerWidth / 2 : e.clientX > innerWidth / 2;
+    if (!away || isControl(e.target)) return;
+    toggle();
+    say(on ? 'Playing' : 'Paused. Tap the page to continue');
+  }
+  function onTapCancel() { tapStart = null; }
+  function onResize() { place(); }
+  document.addEventListener('pointerdown', onTapDown, { capture: true, passive: true });
+  document.addEventListener('pointerup', onTapUp, { capture: true, passive: true });
+  document.addEventListener('pointercancel', onTapCancel, { capture: true, passive: true });
+  window.addEventListener('resize', onResize);
+
   var hands = ['touchmove', 'wheel'];
   hands.forEach(function (t) { document.addEventListener(t, onHand, { capture: true, passive: true }); });
   document.addEventListener('keydown', onKey);
@@ -771,6 +915,12 @@ window.__scrollerAuto = true;
         dt = Math.min(dt, 250);
         if (byHand) { pos = getY(); byHand = false; prevY = null; }
         var y = getY(), h = screenH();
+        // Near the end of the chapter (3 screens or less), get the next chapter early.
+        var now = Date.now();
+        if (dir > 0 && autoNext && !pre && now - preCheck > 500 && now - preAt > 3000) {
+          preCheck = now;
+          if (screensLeft() < 3) preload();
+        }
         // Did the page really move? Measure from the last place where it clearly
         // moved, so very slow speeds (small steps) add up. If the code moved the
         // page and it did not move, it is stuck. In Page mode one failed jump is enough.
@@ -829,6 +979,10 @@ window.__scrollerAuto = true;
     save('scroller-resume', 0);
     alive = false;
     window.removeEventListener('pagehide', onLeave);
+    window.removeEventListener('resize', onResize);
+    document.removeEventListener('pointerdown', onTapDown, { capture: true });
+    document.removeEventListener('pointerup', onTapUp, { capture: true });
+    document.removeEventListener('pointercancel', onTapCancel, { capture: true });
     clearInterval(statusT);
     hands.forEach(function (t) { document.removeEventListener(t, onHand, { capture: true }); });
     document.removeEventListener('keydown', onKey);

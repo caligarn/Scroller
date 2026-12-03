@@ -17,21 +17,21 @@ You can also add the Scroller page to your Home Screen (**Share**, then **Add to
 
 ## Version
 
-The start page shows the version (for example "Version 26"). The bar shows it at the top, under the close button (for example "v26"). If the bar shows a lower number than the start page, your bookmark is old: copy it again. Each update raises the number by 1. To change it, edit `VERSION` near the top of `reader.js`, then run `node tools/make-userscript.js` to update the Userscripts version.
+The start page shows the version (for example "Version 27"). The bar shows it in the settings, under the close button (for example "v27"). If the bar shows a lower number than the start page, your bookmark is old: copy it again. Each update raises the number by 1. To change it, edit `VERSION` near the top of `reader.js`, then run `node tools/make-userscript.js` to update the Userscripts version.
 
 ### Status panel
 
-Tap the version at the top of the bar (for example "v26") to show or hide the status panel. It shows what Scroller sees: which part of the page scrolls, the place on the page, how long the page has been stuck, images still loading, and the next chapter link it found. If something goes wrong, take a screenshot with the panel open.
+Open the settings (**⋯**) and tap the version (for example "v27") to show or hide the status panel. It shows what Scroller sees: which part of the page scrolls, the place on the page, how long the page has been stuck, images still loading, and the next chapter link it found. If something goes wrong, take a screenshot with the panel open.
 
 ## Use it
 
 1. Open a manga page in Safari.
-2. Tap **Scroller** in the Favorites bar. A small bar shows on the left side.
-3. Tap **▶** to start. Tap **❚❚** to stop.
+2. Tap **Scroller** in the Favorites bar. A small bar shows on the left side, with **▲**, **▶**, and **▼**. Tap **⋯** at the top of the bar to show or hide the settings (all the other buttons below). To move the bar to the other side of the screen, tap **Left** (or **Right**) in the settings.
+3. Tap **▶** to start. Tap **❚❚** to stop. You can also tap the page to pause or continue: a short tap on the half of the screen away from the bar. Taps on links and buttons of the site do their normal work. Tap **Tap** in the settings to turn this off.
 4. Use **+ −** to change the speed, from 20 to 100,000 points per second (shown as 100k). Use **A+ A−** to change the size, from 10% to 400%.
 5. Tap **▲** or **▼** to jump one screen up or down at once. These work while playing or stopped. Hold **▲** or **▼** for more than 0.7 seconds to move fast: it gets faster the longer you hold, and stops when you let go. In Page mode it jumps screen after screen; in Scroll mode it scrolls. Holding stops at the top or bottom and does not go to the next chapter (tap **▼** at the bottom for that).
 6. Tap the arrow button (**↓** or **↑**) to move down or up. This works in both modes.
-7. Tap **✕**, or tap **Scroller** again, to remove the bar.
+7. Tap **✕** in the settings, or tap **Scroller** again, to remove the bar.
 
 ### Two modes
 
@@ -53,6 +53,8 @@ Tap **▼** at the bottom of a page to go to the next chapter at once. Tap **Nex
 On most sites, the next chapter loads into the same page, and Scroller keeps running. Some sites add their images with their own code. On those sites, Scroller opens the next chapter as a new page. Tap **Scroller** once, and it starts playing. Scroller also opens a new page if the site does not answer in 15 seconds.
 
 Scroller finds the end of a chapter when it pushes the page down and the page does not move for half a second. It does not use the page height, because Safari can give the height in other units when the size is not 100%. So a popup that holds the page in place also counts as the end. Scroller ignores hidden parts of the page, such as a hidden chapter menu, and image slider buttons that say "next".
+
+Scroller gets the next chapter early, when 3 screens or less are left in this chapter. The change at the end is then quicker.
 
 If a site picks the wrong link, turn **Next** off on that site.
 
