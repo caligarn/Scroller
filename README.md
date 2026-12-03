@@ -17,11 +17,11 @@ You can also add the Scroller page to your Home Screen (**Share**, then **Add to
 
 ## Version
 
-The start page shows the version (for example "Version 22"). The bar shows it at the bottom (for example "v22"). If the bar shows a lower number than the start page, your bookmark is old: copy it again. Each update raises the number by 1. To change it, edit `VERSION` near the top of `reader.js`, then run `node tools/make-userscript.js` to update the Userscripts version.
+The start page shows the version (for example "Version 23"). The bar shows it at the bottom (for example "v23"). If the bar shows a lower number than the start page, your bookmark is old: copy it again. Each update raises the number by 1. To change it, edit `VERSION` near the top of `reader.js`, then run `node tools/make-userscript.js` to update the Userscripts version.
 
 ### Status panel
 
-Tap the version at the bottom of the bar (for example "v22") to show or hide the status panel. It shows what Scroller sees: which part of the page scrolls, the place on the page, how long the page has been stuck, images still loading, and the next chapter link it found. If something goes wrong, take a screenshot with the panel open.
+Tap the version at the bottom of the bar (for example "v23") to show or hide the status panel. It shows what Scroller sees: which part of the page scrolls, the place on the page, how long the page has been stuck, images still loading, and the next chapter link it found. If something goes wrong, take a screenshot with the panel open.
 
 ## Use it
 
@@ -38,7 +38,7 @@ Tap the version at the bottom of the bar (for example "v22") to show or hide the
 Tap the mode button (**Scroll** or **Page**) to change the mode.
 
 - **Scroll:** the page moves smoothly. **+ −** change the speed.
-- **Page:** the page jumps down one screen, then waits. **+ −** change the wait, from 0.25 to 60 seconds. The steps are 0.25 seconds up to 3 seconds, 0.5 seconds up to 6 seconds, and 1 second up to 12 seconds. Each jump keeps 20% of the screen in view, so the bottom of the last screen shows at the top of the new one. If the site has a bar fixed to the top or bottom of the screen (for example a header), the jump uses only the part of the screen between those bars, so the kept part does not hide under the header.
+- **Page:** the page jumps down one screen, then waits. **+ −** change the wait, from 0.25 to 60 seconds. The steps are 0.25 seconds up to 3 seconds, 0.5 seconds up to 6 seconds, and 1 second up to 12 seconds. Each jump keeps part of the screen in view, so the bottom of the last screen shows at the top of the new one. Set this with the **keep** setting on the bar (only in Page mode): **+ −** change it from 0% to 50%, in steps of 5%. It starts at 20%. If the site has a bar fixed to the top or bottom of the screen (for example a header), the jump uses only the part of the screen between those bars, so the kept part does not hide under the header.
 
 Scroller remembers your mode, direction, speed, wait, and size on each site.
 

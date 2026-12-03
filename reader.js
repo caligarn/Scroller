@@ -10,7 +10,7 @@
   if (other) { other.dispatchEvent(new Event('scroller-stop')); return; }
 
   // Raise this number with every update. The start page and the bar show it.
-  var VERSION = '22';
+  var VERSION = '23';
 
   // How Scroller starts:
   // - Bookmark: tapping it starts playing at once, with the saved settings.
@@ -29,9 +29,9 @@
   var WAITS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.5, 4, 4.5, 5, 5.5, 6,
     7, 8, 9, 10, 11, 12, 15, 20, 25, 30, 45, 60];
   // Each jump moves this part of the screen. The last line stays in view.
-  // Each jump keeps this part of the screen in view, so the bottom of the
-  // last screen shows at the top of the new one.
-  var OVERLAP = 0.2;
+  // Page mode: each jump keeps this part of the screen in view (in percent),
+  // so the bottom of the last screen shows at the top of the new one.
+  var OVERLAPS = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
 
   // Page sizes in percent. Small sizes show more of the page at once.
   var SIZES = [10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400];
@@ -47,6 +47,9 @@
   }
   var si = nearest(SPEEDS, load('scroller-pps', 120));
   var wi = nearest(WAITS, load('scroller-wait', 1));
+  // load() treats 0 as "not saved", so 0% is saved as -1.
+  var savedKeep = load('scroller-keep', 20);
+  var oi = nearest(OVERLAPS, savedKeep < 0 ? 0 : savedKeep);
   // mode is 'scroll' (smooth) or 'page' (jump, then pause).
   var mode = load('scroller-page', 0) ? 'page' : 'scroll', waited = 0;
   var zi = nearest(SIZES, load('scroller-size', 100)), size = SIZES[zi];
@@ -111,6 +114,7 @@
     '.mode{width:40px;height:26px;line-height:26px;border-radius:13px;font-size:11px;background:rgba(255,255,255,.14)}' +
     '.mode{white-space:nowrap}.dir{font-size:17px}.nextoff{opacity:.45;text-decoration:line-through}' +
     'span{width:40px;padding:2px 0;text-align:center;font-variant-numeric:tabular-nums;opacity:.85}' +
+    '.small{width:30px;height:30px;line-height:30px;font-size:14px}.keep{font-size:11px;line-height:1.25}.off{display:none}' +
     'i{width:18px;height:1px;background:rgba(255,255,255,.25);margin:4px 0}' +
     '.ver{font-size:9px;opacity:.5;padding:4px 0 2px;cursor:pointer}' +
     '.dbg{display:none;position:absolute;left:60px;bottom:0;width:250px;white-space:pre-wrap;padding:8px 10px;' +
@@ -168,6 +172,14 @@
     if (mode === 'page') wi = Math.max(0, wi - 1); else si = Math.max(0, si - 1);
     update();
   });
+  // Page mode only: the part of the screen that each jump keeps in view.
+  var keepEls = [el('i')];
+  var keepPlus = el('button', '+', 'Keep more of the screen', function () { oi = Math.min(OVERLAPS.length - 1, oi + 1); update(); });
+  var keepOut = el('span');
+  var keepMinus = el('button', '−', 'Keep less of the screen', function () { oi = Math.max(0, oi - 1); update(); });
+  keepPlus.className = keepMinus.className = 'small';
+  keepOut.className = 'keep';
+  keepEls.push(keepPlus, keepOut, keepMinus);
   el('i');
   el('button', 'A+', 'Larger', function () { zi = Math.min(SIZES.length - 1, zi + 1); size = SIZES[zi]; update(); });
   var sizeOut = el('span');
@@ -193,6 +205,12 @@
     modeBtn.textContent = page ? 'Page' : 'Scroll';
     modeBtn.setAttribute('aria-label', page ? 'Page mode. Tap for Scroll mode' : 'Scroll mode. Tap for Page mode');
     speedOut.textContent = page ? WAITS[wi] + 's' : short(SPEEDS[si]);
+    keepOut.textContent = 'keep\n' + OVERLAPS[oi] + '%';
+    keepOut.style.whiteSpace = 'pre';
+    keepOut.setAttribute('aria-label', 'Each jump keeps ' + OVERLAPS[oi] + '% of the screen');
+    keepEls.forEach(function (e) {
+      if (page) e.classList.remove('off'); else e.classList.add('off');
+    });
     dirBtn.textContent = dir > 0 ? '↓' : '↑';
     nextBtn.className = autoNext ? 'mode' : 'mode nextoff';
     nextBtn.setAttribute('aria-label', autoNext ? 'Next chapter: on. Tap to turn off' : 'Next chapter: off. Tap to turn on');
@@ -202,6 +220,7 @@
     host.style.zoom = size === 100 ? '' : 100 / size;
     save('scroller-pps', SPEEDS[si]);
     save('scroller-wait', WAITS[wi]);
+    save('scroller-keep', OVERLAPS[oi] === 0 ? -1 : OVERLAPS[oi]);
     save('scroller-page', page ? 1 : 0);
     save('scroller-size', size);
     save('scroller-up', dir < 0 ? 1 : 0);
@@ -309,11 +328,12 @@
   // fixed bars, less the part that stays in view.
   function jumpSize() {
     var h = screenH();
-    if (tgt !== root) return h * (1 - OVERLAP);
+    var keep = OVERLAPS[oi] / 100;
+    if (tgt !== root) return h * (1 - keep);
     var topBar = fixedBarAt(2), bottomBar = fixedBarAt(innerHeight - 2);
     var top = topBar && topBar.top <= 2 ? topBar.bottom : 0;
     var bottom = bottomBar && bottomBar.bottom >= innerHeight - 2 ? innerHeight - bottomBar.top : 0;
-    return Math.max(h * 0.3, h - top - bottom) * (1 - OVERLAP);
+    return Math.max(h * 0.3, h - top - bottom) * (1 - keep);
   }
 
   // Jump one screen now. d is 1 for down, -1 for up.
