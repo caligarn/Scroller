@@ -94,16 +94,15 @@ a{color:var(--accent);font-weight:600}
     else manual();
   };
 
-  var copyUs = document.getElementById('copyUs');
+  // Safari allows a copy only at the moment of the tap. So get the file first.
+  var copyUs = document.getElementById('copyUs'), usText = '';
+  copyUs.disabled = true;
+  fetch('scroller.user.js').then(function(r){ return r.text(); }).then(function(t){ usText = t; copyUs.disabled = false; });
   copyUs.onclick = function(){
-    fetch('scroller.user.js').then(function(r){ return r.text(); }).then(function(t){
-      return navigator.clipboard.writeText(t);
-    }).then(function(){
-      copyUs.textContent = 'Copied';
-      setTimeout(function(){ copyUs.textContent = 'Copy the Userscripts version'; }, 1800);
-    }, function(){
-      copyUs.textContent = 'Could not copy. Open the link above instead.';
-    });
+    var done = function(){ copyUs.textContent = 'Copied'; setTimeout(function(){ copyUs.textContent = 'Copy the Userscripts version'; }, 1800); };
+    var fail = function(){ copyUs.textContent = 'Could not copy. Open the link above instead.'; };
+    if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(usText).then(done, fail);
+    else fail();
   };
 
   if('serviceWorker' in navigator && location.protocol==='https:'){

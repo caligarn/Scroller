@@ -10,7 +10,7 @@
   if (other) { other.dispatchEvent(new Event('scroller-stop')); return; }
 
   // Raise this number with every update. The start page and the bar show it.
-  var VERSION = '30';
+  var VERSION = '31';
 
   // How Scroller starts:
   // - Bookmark: tapping it starts playing at once, with the saved settings.
@@ -629,7 +629,11 @@
       'Size: ' + size + '%, units ' + rectF.toFixed(2) + ' / ' + boxF.toFixed(2) + '\n' +
       'Last message: ' + (lastSaid || '-');
   }
-  var statusT = setInterval(function () { showStatus(false); }, 300);
+  var statusT = setInterval(function () {
+    // Some sites build their page again and remove the bar. Put it back.
+    if (alive && !host.isConnected && document.body) document.body.appendChild(host);
+    showStatus(false);
+  }, 300);
 
   // A short message next to the bar.
   var note = document.createElement('div');
@@ -755,8 +759,10 @@
   var pre = null, preAt = 0, preCheck = 0;
   // pushed: a chapter was loaded into this page, and the address was changed.
   // The Back button of Safari then changes only the address. So load that page.
-  var pushed = false;
-  function onPop() { if (pushed) location.reload(); }
+  // A link to another place on the same page changes only the part after "#".
+  // That must not load the page again.
+  var pushed = false, shownUrl = '';
+  function onPop() { if (pushed && location.href.split('#')[0] !== shownUrl) location.reload(); }
   window.addEventListener('popstate', onPop);
   // About how many screens are left before the end of the page.
   function screensLeft() {
@@ -810,6 +816,7 @@
       if (oldImgs >= 3 && newImgs < oldImgs * 0.3) throw new Error('scripts');
       history.pushState(null, '', got.url);
       pushed = true;
+      shownUrl = location.href.split('#')[0];
       visited.push(got.url.split('#')[0]);
       if (doc.title) document.title = doc.title;
       document.body.className = doc.body.className;
@@ -852,6 +859,7 @@
   function setPlay(v) {
     on = v; last = 0;
     if (on) {
+      started = true;
       tgt = pick() || root;
       instant(true);
       pos = getY();
@@ -883,7 +891,9 @@
   // Tap the page to pause or continue. Only the half of the screen away from
   // the bar counts, and only a short tap that does not move. A tap on a link,
   // a button, or another control of the site does its normal work.
-  var tapStart = null;
+  // started: Scroller played on this page. Before that, a tap on the page does
+  // nothing, so a tap on an empty place cannot start the scrolling by surprise.
+  var tapStart = null, started = false;
   function isControl(n) {
     var first = n;
     for (; n && n.nodeType === 1 && n !== document.body && n !== document.documentElement; n = n.parentElement) {
@@ -910,7 +920,7 @@
     if (!st || e.pointerId !== st.id || e.target === host || loading || hold) return;
     if (Date.now() - st.t > 350 || Math.abs(e.clientX - st.x) > 10 || Math.abs(e.clientY - st.y) > 10) return;
     var away = right ? e.clientX < innerWidth / 2 : e.clientX > innerWidth / 2;
-    if (!away || isControl(e.target)) return;
+    if (!away || !started || isControl(e.target)) return;
     toggle();
     tapActedAt = Date.now();
     say(on ? 'Playing' : 'Paused. Tap the page to continue');
