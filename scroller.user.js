@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Scroller
 // @namespace    scroller-hw96
-// @version      27
+// @version      28
 // @description  Small scroll buttons for manga and long pages. The bar appears on every page and keeps playing on the next chapter.
 // @match        *://manhwaread.com/*
 // @match        *://*.manhwaread.com/*
@@ -27,7 +27,7 @@ window.__scrollerAuto = true;
   if (other) { other.dispatchEvent(new Event('scroller-stop')); return; }
 
   // Raise this number with every update. The start page and the bar show it.
-  var VERSION = '27';
+  var VERSION = '28';
 
   // How Scroller starts:
   // - Bookmark: tapping it starts playing at once, with the saved settings.
@@ -157,7 +157,7 @@ window.__scrollerAuto = true;
   host.setAttribute('data-scroller', VERSION);
   host.addEventListener('scroller-stop', function () { stop(); });
   var shadow = host.attachShadow({ mode: 'open' });
-  var css = '.bar{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px;border-radius:999px;background:rgba(20,20,24,.85);' +
+  var css = '.bar{touch-action:manipulation;display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px;border-radius:999px;background:rgba(20,20,24,.85);' +
     '-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;font:13px -apple-system,system-ui,sans-serif;' +
     '-webkit-user-select:none;user-select:none;box-shadow:0 4px 16px rgba(0,0,0,.3)}' +
     'button{all:unset;width:36px;height:36px;border-radius:50%;text-align:center;line-height:36px;font-size:15px;font-weight:600;color:#fff;cursor:pointer;touch-action:manipulation}' +
@@ -166,7 +166,12 @@ window.__scrollerAuto = true;
     '.mode{white-space:nowrap}.dir{font-size:17px}.nextoff{opacity:.45;text-decoration:line-through}' +
     '.more{display:flex;flex-direction:column;align-items:center;gap:2px}.toggle{height:28px;line-height:24px;font-size:20px}.toggle.on{background:rgba(255,255,255,.14)}' +
     'span{width:40px;padding:2px 0;text-align:center;font-variant-numeric:tabular-nums;opacity:.85}' +
-    '.big{width:48px;height:48px;line-height:48px;font-size:20px;margin:2px 0;-webkit-touch-callout:none;touch-action:none}' +
+    '.big{width:48px;height:48px;line-height:48px;font-size:20px;margin:2px 0;-webkit-touch-callout:none;touch-action:none;position:relative}' +
+    // The touch area of ▲, ▶, and ▼ is larger than the button you see: it goes
+    // to the edge of the bar and past it, and fills the gaps between the buttons.
+    // So a press that is a little off still counts, and does not hit another button.
+    '.big::after{content:"";position:absolute;left:-15px;right:-15px;top:-3px;bottom:-3px}' +
+    '.up::after{top:-12px}.down::after{bottom:-12px}.gap{margin-bottom:12px}' +
     '.big:active,.big.held{background:rgba(255,255,255,.25)}' +
     '.small{width:30px;height:30px;line-height:30px;font-size:14px}.keep{font-size:11px;line-height:1.25}.off{display:none}' +
     'i{width:18px;height:1px;background:rgba(255,255,255,.25);margin:4px 0}' +
@@ -266,17 +271,18 @@ window.__scrollerAuto = true;
   el('button', 'A+', 'Larger', function () { zi = Math.min(SIZES.length - 1, zi + 1); size = SIZES[zi]; update(); });
   var sizeOut = el('span');
   el('button', 'A−', 'Smaller', function () { zi = Math.max(0, zi - 1); size = SIZES[zi]; update(); });
-  el('i');
+  // More room between the size buttons and ▲.
+  el('i').className = 'gap';
   into = bar;
   // ▲ and ▼ jump one screen at once, while playing or stopped.
   // Larger buttons, so they are easy to tap while reading.
   // Tap ▲ or ▼ to jump one screen. Hold to move fast (see holdStart).
   var upBtn = el('button', '▲', 'Back one screen');
-  upBtn.className = 'big';
+  upBtn.className = 'big up';
   var play = el('button', '▶', 'Start scrolling', toggle);
   play.className = 'play big';
   var downBtn = el('button', '▼', 'Forward one screen');
-  downBtn.className = 'big';
+  downBtn.className = 'big down';
   [[upBtn, -1], [downBtn, 1]].forEach(function (pair) {
     var b = pair[0], d = pair[1], byPointer = false;
     b.addEventListener('pointerdown', function (e) {
