@@ -27,7 +27,8 @@ h1{margin:0 0 6px;font-size:2rem;font-weight:800}
 ol{margin:0;padding-left:1.4em;line-height:1.55}
 li{margin-bottom:12px}
 li strong{font-weight:700}
-#copy{display:block;margin-top:8px;padding:12px 22px;border:0;border-radius:12px;background:var(--accent);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+#copy,#copyUs{display:block;margin-top:8px;padding:12px 22px;border:0;border-radius:12px;background:var(--accent);color:#fff;font:inherit;font-weight:700;cursor:pointer}
+h2{margin:28px 0 6px;font-size:1.25rem}
 textarea{width:100%;height:90px;margin-top:8px;padding:8px;font:12px/1.4 ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--sub)}
 .tip{margin:8px 0 0;color:var(--sub);font-size:.9rem;line-height:1.5}
 a{color:var(--accent);font-weight:600}
@@ -50,6 +51,18 @@ a{color:var(--accent);font-weight:600}
   </ol>
   <p class="tip">No Favorites bar? Open <strong>Settings</strong>, then <strong>Apps</strong>, then <strong>Safari</strong>. Turn on <strong>Show Favorites Bar</strong>.</p>
   <p class="tip">To test, open <a id="test" href="test.html"></a> in Safari and tap <strong>Scroller</strong>.</p>
+
+  <h2>No tapping: the Userscripts app</h2>
+  <p class="lead">With the free app <strong>Userscripts</strong>, the bar appears by itself on every page of your manga sites. If it was playing when a chapter ended, it keeps playing on the next one. It also updates itself.</p>
+  <ol>
+    <li>Install <strong>Userscripts</strong> from the App Store. Open it once and follow its steps.</li>
+    <li>Open <strong>Settings</strong>, then <strong>Apps</strong>, then <strong>Safari</strong>, then <strong>Extensions</strong>. Turn on <strong>Userscripts</strong>, and allow it on your manga sites.</li>
+    <li>In Safari, open <a href="scroller.user.js">the Userscripts version</a>. Tap the extensions button in the address bar, then <strong>Userscripts</strong>, then <strong>Install</strong>.
+      <button id="copyUs" type="button">Copy the Userscripts version</button>
+    </li>
+    <li>It works on manhwaread.com. For other sites, edit Scroller in the Userscripts app and add a line like <code>// @match *://example.com/*</code>.</li>
+  </ol>
+  <p class="tip">If the install button does not show, tap <strong>Copy the Userscripts version</strong>, make a new script in the Userscripts app, and paste. On sites where the app shows the bar, you do not need the bookmark.</p>
 </main>
 <script>
 (function(){
@@ -79,6 +92,18 @@ a{color:var(--accent);font-weight:600}
     };
     if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, manual);
     else manual();
+  };
+
+  var copyUs = document.getElementById('copyUs');
+  copyUs.onclick = function(){
+    fetch('scroller.user.js').then(function(r){ return r.text(); }).then(function(t){
+      return navigator.clipboard.writeText(t);
+    }).then(function(){
+      copyUs.textContent = 'Copied';
+      setTimeout(function(){ copyUs.textContent = 'Copy the Userscripts version'; }, 1800);
+    }, function(){
+      copyUs.textContent = 'Could not copy. Open the link above instead.';
+    });
   };
 
   if('serviceWorker' in navigator && location.protocol==='https:'){

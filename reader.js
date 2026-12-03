@@ -3,12 +3,22 @@
 // Tap the bookmark again, or tap the close button, to remove the buttons.
 (function () {
   if (window.__scroller) { window.__scroller.stop(); return; }
+  // A bar from the other version (bookmark or Userscripts app) is on the page.
+  // The two versions cannot see each other's code, only the page. Remove that
+  // bar, as a second tap on the bookmark does.
+  var other = document.querySelector('div[data-scroller]');
+  if (other) { other.dispatchEvent(new Event('scroller-stop')); return; }
 
   // Raise this number with every update. The start page and the bar show it.
-  var VERSION = '21';
+  var VERSION = '22';
 
-  // Tapping the bookmark starts playing at once, with the saved settings.
-  // Tap the pause button to read without scrolling.
+  // How Scroller starts:
+  // - Bookmark: tapping it starts playing at once, with the saved settings.
+  // - Userscripts app: the bar appears by itself on every page. It starts
+  //   playing only if it was playing when the last page closed (in the last
+  //   30 minutes). The app sets window.__scrollerAuto before this code runs.
+  var AUTO = !!window.__scrollerAuto;
+  var RESUME_FOR = 30 * 60 * 1000;
 
   // Speeds in screen points per second. The steps get larger as the speed goes up.
   var SPEEDS = [20, 40, 60, 80, 100, 120, 150, 200, 250, 300, 400, 500, 600, 800,
@@ -19,7 +29,9 @@
   var WAITS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3, 3.5, 4, 4.5, 5, 5.5, 6,
     7, 8, 9, 10, 11, 12, 15, 20, 25, 30, 45, 60];
   // Each jump moves this part of the screen. The last line stays in view.
-  var JUMP = 0.9;
+  // Each jump keeps this part of the screen in view, so the bottom of the
+  // last screen shows at the top of the new one.
+  var OVERLAP = 0.2;
 
   // Page sizes in percent. Small sizes show more of the page at once.
   var SIZES = [10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400];
@@ -88,6 +100,8 @@
   var host = document.createElement('div');
   host.style.cssText = 'all:initial;position:fixed;z-index:2147483647;top:50%;transform:translateY(-50%);' +
     'left:max(10px,env(safe-area-inset-left))';
+  host.setAttribute('data-scroller', VERSION);
+  host.addEventListener('scroller-stop', function () { stop(); });
   var shadow = host.attachShadow({ mode: 'open' });
   var css = '.bar{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px;border-radius:999px;background:rgba(20,20,24,.85);' +
     '-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#fff;font:13px -apple-system,system-ui,sans-serif;' +
@@ -203,6 +217,12 @@
   }
   function onVisible() {
     if (document.visibilityState === 'visible' && on) wake(true);
+    if (document.visibilityState === 'hidden') onLeave();
+  }
+  // Remember if Scroller was playing when the page closed. The Userscripts app
+  // version then keeps playing on the next page.
+  function onLeave() {
+    if (on) save('scroller-resume', Date.now());
   }
 
   // Many sites turn on smooth scrolling or "snap" scrolling. Smooth scrolling makes
@@ -269,13 +289,40 @@
 
   function clamp(y) { return Math.max(0, y); }
 
+  // Find a bar that the site fixes to the screen at this height (for example a
+  // header at the top). Returns its box, or null.
+  function fixedBarAt(yPoint) {
+    var e = document.elementFromPoint(innerWidth / 2, yPoint);
+    while (e && e !== document.body && e !== document.documentElement) {
+      if (e === host) return null;
+      var p = getComputedStyle(e).position;
+      if (p === 'fixed' || p === 'sticky') {
+        var r = e.getBoundingClientRect();
+        return r.height < innerHeight * 0.3 ? r : null;
+      }
+      e = e.parentElement;
+    }
+    return null;
+  }
+
+  // The size of one jump: the visible part of the screen between the site's
+  // fixed bars, less the part that stays in view.
+  function jumpSize() {
+    var h = screenH();
+    if (tgt !== root) return h * (1 - OVERLAP);
+    var topBar = fixedBarAt(2), bottomBar = fixedBarAt(innerHeight - 2);
+    var top = topBar && topBar.top <= 2 ? topBar.bottom : 0;
+    var bottom = bottomBar && bottomBar.bottom >= innerHeight - 2 ? innerHeight - bottomBar.top : 0;
+    return Math.max(h * 0.3, h - top - bottom) * (1 - OVERLAP);
+  }
+
   // Jump one screen now. d is 1 for down, -1 for up.
   function step(d) {
     if (!tgt) tgt = pick() || root;
     // ▼ at the bottom of the page goes to the next chapter.
     if (d > 0 && atBottom()) { goNext(); return; }
     instant(true);
-    pos = clamp(getY() + d * screenH() * JUMP);
+    pos = clamp(getY() + d * jumpSize());
     setY(pos);
     if (!on) instant(false);
     // In Page mode, wait the full time before the next jump.
@@ -416,6 +463,7 @@
       // A button that runs the site's own code. Tap it, as you would.
       var before = location.href;
       loading = true;
+      save('scroller-resume', Date.now());
       clicked.push(next.el);
       next.el.click();
       setTimeout(function () {
@@ -451,6 +499,7 @@
 
   // Open the next chapter as a new page. Tap the bookmark there, and it starts playing.
   function openNext(url) {
+    save('scroller-resume', Date.now());
     location.href = url;
   }
 
@@ -539,6 +588,8 @@
   // Start or stop.
   function toggle() {
     setPlay(!on);
+    // You paused: the next page waits too (Userscripts app version).
+    save('scroller-resume', on ? Date.now() : 0);
   }
 
   function onKey(e) {
@@ -554,6 +605,7 @@
   hands.forEach(function (t) { document.addEventListener(t, onHand, { capture: true, passive: true }); });
   document.addEventListener('keydown', onKey);
   document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('pagehide', onLeave);
 
   function tick(ts) {
     if (!alive) return;
@@ -583,7 +635,7 @@
           waited += dt;
           if (waited >= WAITS[wi] * 1000) {
             waited = 0;
-            pos = clamp(y + dir * h * JUMP);
+            pos = clamp(y + dir * jumpSize());
             setY(pos);
             tried = true;
           }
@@ -622,7 +674,9 @@
   // Close (the close button, or a second tap on the bookmark).
   function stop() {
     setPlay(false);
+    save('scroller-resume', 0);
     alive = false;
+    window.removeEventListener('pagehide', onLeave);
     clearInterval(statusT);
     hands.forEach(function (t) { document.removeEventListener(t, onHand, { capture: true }); });
     document.removeEventListener('keydown', onKey);
@@ -637,5 +691,9 @@
   update();
   requestAnimationFrame(tick);
   // Start playing. Wait a moment first, so the page can finish its layout.
-  setTimeout(function () { if (alive && !on) setPlay(true); }, 500);
+  // The Userscripts app version starts only if it was playing on the last page.
+  var since = Date.now() - load('scroller-resume', 0);
+  if (!AUTO || (since >= 0 && since < RESUME_FOR)) {
+    setTimeout(function () { if (alive && !on) setPlay(true); }, 500);
+  }
 })();

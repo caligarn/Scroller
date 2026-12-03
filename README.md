@@ -17,11 +17,11 @@ You can also add the Scroller page to your Home Screen (**Share**, then **Add to
 
 ## Version
 
-The start page shows the version (for example "Version 21"). The bar shows it at the bottom (for example "v21"). If the bar shows a lower number than the start page, your bookmark is old: copy it again. Each update raises the number by 1. To change it, edit `VERSION` near the top of `reader.js`.
+The start page shows the version (for example "Version 22"). The bar shows it at the bottom (for example "v22"). If the bar shows a lower number than the start page, your bookmark is old: copy it again. Each update raises the number by 1. To change it, edit `VERSION` near the top of `reader.js`, then run `node tools/make-userscript.js` to update the Userscripts version.
 
 ### Status panel
 
-Tap the version at the bottom of the bar (for example "v21") to show or hide the status panel. It shows what Scroller sees: which part of the page scrolls, the place on the page, how long the page has been stuck, images still loading, and the next chapter link it found. If something goes wrong, take a screenshot with the panel open.
+Tap the version at the bottom of the bar (for example "v22") to show or hide the status panel. It shows what Scroller sees: which part of the page scrolls, the place on the page, how long the page has been stuck, images still loading, and the next chapter link it found. If something goes wrong, take a screenshot with the panel open.
 
 ## Use it
 
@@ -38,7 +38,7 @@ Tap the version at the bottom of the bar (for example "v21") to show or hide the
 Tap the mode button (**Scroll** or **Page**) to change the mode.
 
 - **Scroll:** the page moves smoothly. **+ −** change the speed.
-- **Page:** the page jumps down one screen, then waits. **+ −** change the wait, from 0.25 to 60 seconds. The steps are 0.25 seconds up to 3 seconds, 0.5 seconds up to 6 seconds, and 1 second up to 12 seconds. Each jump is 90% of the screen, so the bottom line stays in view at the top.
+- **Page:** the page jumps down one screen, then waits. **+ −** change the wait, from 0.25 to 60 seconds. The steps are 0.25 seconds up to 3 seconds, 0.5 seconds up to 6 seconds, and 1 second up to 12 seconds. Each jump keeps 20% of the screen in view, so the bottom of the last screen shows at the top of the new one. If the site has a bar fixed to the top or bottom of the screen (for example a header), the jump uses only the part of the screen between those bars, so the kept part does not hide under the header.
 
 Scroller remembers your mode, direction, speed, wait, and size on each site.
 
@@ -55,6 +55,17 @@ On most sites, the next chapter loads into the same page, and Scroller keeps run
 Scroller finds the end of a chapter when it pushes the page down and the page does not move for half a second. It does not use the page height, because Safari can give the height in other units when the size is not 100%. So a popup that holds the page in place also counts as the end. Scroller ignores hidden parts of the page, such as a hidden chapter menu, and image slider buttons that say "next".
 
 If a site picks the wrong link, turn **Next** off on that site.
+
+### No tapping: the Userscripts app
+
+A bookmark runs only when you tap it. With the free app **Userscripts** (App Store), the bar appears by itself on every page of the sites you choose:
+
+1. Install **Userscripts** from the App Store. Open it once and follow its steps.
+2. Open **Settings**, then **Apps**, then **Safari**, then **Extensions**. Turn on **Userscripts**, and allow it on your manga sites.
+3. In Safari, open `https://scroller-hw96.vercel.app/scroller.user.js`. Tap the extensions button in the address bar, then **Userscripts**, then **Install**. If that does not show, use **Copy the Userscripts version** on the start page, make a new script in the app, and paste.
+4. It works on manhwaread.com. For other sites, edit Scroller in the app and add a line like `// @match *://example.com/*` in the header.
+
+The app version starts playing by itself only if it was playing when the last page closed (in the last 30 minutes). If you paused or closed the bar, the next page shows the bar and waits. The app can update the script from the address above, so you do not need to copy anything again. On those sites you do not need the bookmark. If you tap the bookmark there, it removes the bar.
 
 ### New page or refresh
 
@@ -73,6 +84,7 @@ Any static host works. No build step.
 
 - `reader.js`: the buttons and the scrolling. The start page makes the bookmark from this file.
 - `index.html`: the start page, with the **Copy bookmark** button and the steps.
+- `scroller.user.js`: the version for the Userscripts app. `tools/make-userscript.js` makes it from `reader.js`. Do not edit it by hand.
 - `test.html`: a long page to test the bookmark.
 - `manifest.webmanifest` and `icons/`: the Home Screen name and icon.
 - `sw.js`: lets the start page open with no internet.
