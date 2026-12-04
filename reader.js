@@ -10,7 +10,7 @@
   if (other) { other.dispatchEvent(new Event('scroller-stop')); return; }
 
   // Raise this number with every update. The start page and the bar show it.
-  var VERSION = '33';
+  var VERSION = '34';
 
   // How Scroller starts:
   // - Bookmark: tapping it starts playing at once, with the saved settings.
@@ -153,8 +153,9 @@
     '.big{width:64px;height:64px;line-height:64px;font-size:27px;margin:2px 0;-webkit-touch-callout:none;touch-action:none;position:relative}' +
     // Compact bar (settings closed): ▲ and ▼ are twice as tall, same width. ▶ stays round.
     '.compact .up,.compact .down{height:128px;line-height:128px;border-radius:32px}' +
-    // Colors: ▲ green, ▼ orange. A pressed button gets brighter.
-    '.up{background:#12a150}.down{background:#e8590c}' +
+    // Colors: ▲ yellow (with a dark arrow, so it shows well), ▼ green.
+    // A pressed button gets brighter.
+    '.up{background:#f5c211;color:#1c1c1e}.down{background:#12a150}' +
     '.up.pressed,.up.held,.down.pressed,.down.held{filter:brightness(1.3)}' +
     // The next chapter button: purple, small, with a wide gap below it, so a press
     // meant for ▲ does not hit it.
