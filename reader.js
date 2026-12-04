@@ -10,7 +10,7 @@
   if (other) { other.dispatchEvent(new Event('scroller-stop')); return; }
 
   // Raise this number with every update. The start page and the bar show it.
-  var VERSION = '32';
+  var VERSION = '33';
 
   // How Scroller starts:
   // - Bookmark: tapping it starts playing at once, with the saved settings.
@@ -151,14 +151,22 @@
     '.more{display:flex;flex-direction:column;align-items:center;gap:2px}.toggle{height:28px;line-height:24px;font-size:20px}.toggle.on{background:rgba(255,255,255,.14)}' +
     'span{width:40px;padding:2px 0;text-align:center;font-variant-numeric:tabular-nums;opacity:.85}' +
     '.big{width:64px;height:64px;line-height:64px;font-size:27px;margin:2px 0;-webkit-touch-callout:none;touch-action:none;position:relative}' +
-    // Compact bar (settings closed): the three buttons are twice as tall, same width.
-    '.compact .big{height:128px;line-height:128px;border-radius:32px}' +
+    // Compact bar (settings closed): ▲ and ▼ are twice as tall, same width. ▶ stays round.
+    '.compact .up,.compact .down{height:128px;line-height:128px;border-radius:32px}' +
+    // Colors: ▲ green, ▼ orange. A pressed button gets brighter.
+    '.up{background:#12a150}.down{background:#e8590c}' +
+    '.up.pressed,.up.held,.down.pressed,.down.held{filter:brightness(1.3)}' +
+    // The next chapter button: purple, small, with a wide gap below it, so a press
+    // meant for ▲ does not hit it.
+    '.nextch{display:flex;align-items:center;justify-content:center;width:60px;height:42px;border-radius:14px;' +
+    'background:#7048e8;font-size:11px;line-height:1.15;white-space:pre;text-align:center;margin:2px 0 14px}' +
+    '.compact .nextch{margin-bottom:44px}.nextch:active{filter:brightness(1.3)}' +
     // The touch area of ▲, ▶, and ▼ is larger than the button you see: it goes
     // to the edge of the bar and past it, and fills the gaps between the buttons.
     // So a press that is a little off still counts, and does not hit another button.
     '.big::after{content:"";position:absolute;left:-26px;right:-26px;top:-3px;bottom:-3px}' +
     '.up::after{top:-14px}.down::after{bottom:-22px}.gap{margin-bottom:14px}' +
-    '.big.pressed,.big.held{background:rgba(255,255,255,.25)}.play.pressed{background:#3a7bff}' +
+    '.play.pressed{background:#3a7bff}' +
     '.small{width:30px;height:30px;line-height:30px;font-size:14px}.keep{font-size:11px;line-height:1.25}.off{display:none}' +
     'i{width:18px;height:1px;background:rgba(255,255,255,.25);margin:4px 0}' +
     '.ver{font-size:10px;opacity:.6;padding:2px 0 4px;cursor:pointer}' +
@@ -260,6 +268,15 @@
   // More room between the size buttons and ▲.
   el('i').className = 'gap';
   into = bar;
+  // Go to the next chapter now, from any place in the chapter. Playing stays
+  // as it is: if Scroller plays, it keeps playing on the next chapter.
+  var nextChBtn = el('button', 'Next\nchapter', 'Go to the next chapter now', function () {
+    if (loading) return;
+    holdEnd();
+    if (!tgt) tgt = pick() || root;
+    goNext();
+  });
+  nextChBtn.className = 'nextch';
   // ▲ and ▼ jump one screen at once, while playing or stopped.
   // Larger buttons, so they are easy to tap while reading.
   // Tap ▲ or ▼ to jump one screen. Hold to move fast (see holdStart).
