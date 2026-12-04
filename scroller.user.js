@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Scroller
 // @namespace    scroller-hw96
-// @version      31
+// @version      32
 // @description  Small scroll buttons for manga and long pages. The bar appears on every page and keeps playing on the next chapter.
 // @match        *://manhwaread.com/*
 // @match        *://*.manhwaread.com/*
@@ -27,7 +27,7 @@ window.__scrollerAuto = true;
   if (other) { other.dispatchEvent(new Event('scroller-stop')); return; }
 
   // Raise this number with every update. The start page and the bar show it.
-  var VERSION = '31';
+  var VERSION = '32';
 
   // How Scroller starts:
   // - Bookmark: tapping it starts playing at once, with the saved settings.
@@ -168,6 +168,8 @@ window.__scrollerAuto = true;
     '.more{display:flex;flex-direction:column;align-items:center;gap:2px}.toggle{height:28px;line-height:24px;font-size:20px}.toggle.on{background:rgba(255,255,255,.14)}' +
     'span{width:40px;padding:2px 0;text-align:center;font-variant-numeric:tabular-nums;opacity:.85}' +
     '.big{width:64px;height:64px;line-height:64px;font-size:27px;margin:2px 0;-webkit-touch-callout:none;touch-action:none;position:relative}' +
+    // Compact bar (settings closed): the three buttons are twice as tall, same width.
+    '.compact .big{height:128px;line-height:128px;border-radius:32px}' +
     // The touch area of ▲, ▶, and ▼ is larger than the button you see: it goes
     // to the edge of the bar and past it, and fills the gaps between the buttons.
     // So a press that is a little off still counts, and does not hit another button.
@@ -336,6 +338,7 @@ window.__scrollerAuto = true;
     sideBtn.textContent = right ? 'Right' : 'Left';
     sideBtn.setAttribute('aria-label', right ? 'The bar is on the right. Tap to move it to the left' : 'The bar is on the left. Tap to move it to the right');
     if (open) more.classList.remove('off'); else more.classList.add('off');
+    if (open) bar.classList.remove('compact'); else bar.classList.add('compact');
     moreBtn.setAttribute('aria-label', open ? 'Hide the settings' : 'Show the settings');
     moreBtn.className = open ? 'toggle on' : 'toggle';
     dirBtn.setAttribute('aria-label', dir > 0 ? 'Moving down. Tap to move up' : 'Moving up. Tap to move down');
