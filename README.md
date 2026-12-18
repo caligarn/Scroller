@@ -17,11 +17,11 @@ You can also add the Scroller page to your Home Screen (**Share**, then **Add to
 
 ## Version
 
-The start page shows the version (for example "Version 34"). The bar shows it in the settings, under the close button (for example "v34"). If the bar shows a lower number than the start page, your bookmark is old: copy it again. Each update raises the number by 1. To change it, edit `VERSION` near the top of `reader.js`, then run `node tools/make-userscript.js` to update the Userscripts version.
+The start page shows the version (for example "Version 35"). The bar shows it in the settings, under the close button (for example "v35"). If the bar shows a lower number than the start page, your bookmark is old: copy it again. Each update raises the number by 1. To change it, edit `VERSION` near the top of `reader.js`, then run `node tools/make-userscript.js` to update the Userscripts version.
 
 ### Status panel
 
-Open the settings (**⋯**) and tap the version (for example "v34") to show or hide the status panel. It shows what Scroller sees: which part of the page scrolls, the place on the page, how long the page has been stuck, images still loading, and the next chapter link it found. If something goes wrong, take a screenshot with the panel open.
+Open the settings (**⋯**) and tap the version (for example "v35") to show or hide the status panel. It shows what Scroller sees: which part of the page scrolls, the place on the page, how long the page has been stuck, images still loading, the next chapter link it found, and what Clean blocked, hid, and closed. If something goes wrong, take a screenshot with the panel open.
 
 ## Use it
 
@@ -58,6 +58,19 @@ Scroller gets the next chapter early, when 3 screens or less are left in this ch
 
 If a site picks the wrong link, turn **Next** off on that site.
 
+### Clean: pop-ups and ads
+
+While the bar is on the page, **Clean** (in the settings) works against ads. It is on at first. Scroller remembers the setting for each site.
+
+- **Pop-ups:** it blocks new windows and tabs that the site's code opens for another site, clicks that the site's code makes on links to other sites, and invisible links that cover the page to catch your taps.
+- **Redirects:** it blocks a move of the page to another site that you did not tap. This needs a browser that has the Navigation API (recent Safari versions have it).
+- **Ads in the page:** it hides ad frames and ad boxes, and ad bars fixed to the top or bottom of the screen.
+- **Boxes that cover the page:** it taps their close button (for example "×", "Close", or "Skip"). If there is none and the box looks like an ad, it hides the box. Boxes that do not look like ads, such as a cookie notice, stay.
+- Your own tap on a visible link to another site still works. A new window for a page of the same site is allowed.
+- Turn **Clean** off if a site needs something that it hides. Everything it hid comes back.
+
+Limits: Clean cannot stop ads from loading (a Safari ad blocker app such as AdGuard or Wipr does that). The bookmark starts Clean only when you tap it, so a pop-up that the site set up before that can get through. The Userscripts app version starts Clean when the page starts to load, so it catches more.
+
 ### No tapping: the Userscripts app
 
 A bookmark runs only when you tap it. With the free app **Userscripts** (App Store), the bar appears by itself on every page of the sites you choose:
@@ -86,7 +99,7 @@ Any static host works. No build step.
 
 - `reader.js`: the buttons and the scrolling. The start page makes the bookmark from this file.
 - `index.html`: the start page, with the **Copy bookmark** button and the steps.
-- `scroller.user.js`: the version for the Userscripts app. `tools/make-userscript.js` makes it from `reader.js`. Do not edit it by hand.
+- `scroller.user.js`: the version for the Userscripts app. `tools/make-userscript.js` makes it from `reader.js`. Do not edit it by hand. It runs twice: when the page starts to load (only the Clean pop-up guard), and when the page is ready (the bar).
 - `test.html`: a long page to test the bookmark.
 - `manifest.webmanifest` and `icons/`: the Home Screen name and icon.
 - `sw.js`: lets the start page open with no internet.
