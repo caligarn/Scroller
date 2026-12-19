@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Scroller
 // @namespace    scroller-hw96
-// @version      35
+// @version      36
 // @description  Small scroll buttons for manga and long pages. The bar appears on every page and keeps playing on the next chapter.
 // @match        *://manhwaread.com/*
 // @match        *://*.manhwaread.com/*
@@ -37,7 +37,7 @@ window.__scrollerAuto = true;
   if (other) { other.dispatchEvent(new Event('scroller-stop')); return; }
 
   // Raise this number with every update. The start page and the bar show it.
-  var VERSION = '35';
+  var VERSION = '36';
 
   // How Scroller starts:
   // - Bookmark: tapping it starts playing at once, with the saved settings.
@@ -67,19 +67,39 @@ window.__scrollerAuto = true;
   function load(k, d) { try { return +localStorage.getItem(k) || d; } catch (e) { return d; } }
 
   // ---------- Clean: the pop-up guard ----------
-  // It blocks new windows and tabs that the site's code opens, clicks that the
-  // site's code makes on links to other sites, invisible links to other sites,
-  // and moves of this page to another site that you did not tap.
+  // It stops these tricks of ad code:
+  // - new windows and tabs (also from a hidden frame, and a "tab-under": a copy
+  //   of this page in a new tab while this tab goes to the ad),
+  // - clicks that ad code makes on links to other sites (also on a part inside
+  //   a link, or on a link that is not on the page), and form sends to them,
+  // - invisible links that cover the page to catch your taps,
+  // - moves of this page to another site that you did not tap, and page
+  //   refresh tags that point to another site,
+  // - "Allow notifications?" requests and alert boxes that come without a tap
+  //   on a button.
+  // Your own tap on a link to another site, or on a link that passes you on to
+  // another site, asks first (when the bar is on the page).
   // guard.on is true while the bar is on the page and Clean is on.
   function setupGuard() {
     if (window.__scrollerGuard) return window.__scrollerGuard;
-    var g = { on: load('scroller-clean', 1) === 1, popups: 0, okUrl: '', okAt: 0, onBlock: null };
+    var g = { on: load('scroller-clean', 1) === 1, popups: 0, okUrl: '', okAt: 0, ctrlAt: 0, onBlock: null, askLeave: null };
     window.__scrollerGuard = g;
     function other(url) {
       try { var u = new URL(url, location.href); return /^https?:$/.test(u.protocol) && u.origin !== location.origin; }
       catch (e) { return false; }
     }
-    g.other = other;
+    // A link to another site, or a link of this site that passes you on to
+    // another site (for example /out?url=https://ad.example).
+    function outbound(url) {
+      if (other(url)) return true;
+      try {
+        var u = new URL(url, location.href), found = false;
+        u.searchParams.forEach(function (v) { if (/^(https?:)?\/\//i.test(v) && other(v)) found = true; });
+        var m = decodeURIComponent(u.pathname).match(/\/(https?:\/\/.+)$/i);
+        return found || !!(m && other(m[1]));
+      } catch (e) { return false; }
+    }
+    g.other = other; g.outbound = outbound;
     function blocked(what) { g.popups++; if (g.onBlock) try { g.onBlock(what); } catch (e) {} }
     // An invisible link, or a link that covers most of the screen (a trap that
     // catches your taps), is not a link you meant to tap.
@@ -93,6 +113,18 @@ window.__scrollerAuto = true;
       }
       return false;
     };
+    // Your last real tap on a button or link of the site. A new window, an alert,
+    // or a request that comes just after it comes from you.
+    var CONTROL = 'a[href],button,[role="button"],[role="link"],input[type="button"],input[type="submit"],summary,label,select,[onclick]';
+    function onControlTap(e) {
+      if (!e.isTrusted || !e.target || !e.target.closest) return;
+      var c = e.target.closest(CONTROL);
+      if (c && !g.invisible(c)) g.ctrlAt = Date.now();
+    }
+    document.addEventListener('pointerdown', onControlTap, true);
+    document.addEventListener('click', onControlTap, true);
+    function fromYou() { return Date.now() - g.ctrlAt < 1500; }
+    g.fromYou = fromYou;
     // A pretend window. Ad code that checks the new window gets this, so it does
     // not try another way (for example, to send this page to the ad).
     function fakeWindow() {
@@ -102,42 +134,117 @@ window.__scrollerAuto = true;
         document: { write: function () {}, writeln: function () {}, open: function () {}, close: function () {} } };
       return w;
     }
-    var realOpen = window.open;
+    function here(url) { try { return new URL(url, location.href).href.split('#')[0] === location.href.split('#')[0]; } catch (e) { return false; } }
+    // Block a new window: for another site, an empty one (ad code fills it later),
+    // a copy of this page (a "tab-under"), or one that does not come from your tap.
+    function badWindow(url) {
+      if (!g.on) return false;
+      if (!url || /^(about:|javascript:|data:|blob:)/i.test(String(url))) return true;
+      return outbound(url) || here(url) || !fromYou();
+    }
+    function codeClick(el) {
+      if (!g.on || !el || !el.closest) return false;
+      var a = el.closest('a[href], area[href]');
+      return !!(a && outbound(a.href) && !(a.href === g.okUrl && Date.now() - g.okAt < 2000));
+    }
+    // Put the guard on a window: this page, or a frame of this site (ad code can
+    // take a fresh window from a hidden frame to get around the guard).
+    function guardWindow(win) {
+      if (!win || win.__scrollerGuarded) return;
+      win.__scrollerGuarded = true;
+      var realOpen = win.open;
+      if (win === window) g.realOpen = function (u) { return realOpen.call(window, u, '_blank', 'noopener'); };
+      try {
+        win.open = function (url) {
+          if (badWindow(url)) { blocked('window'); return fakeWindow(); }
+          return realOpen.apply(win, arguments);
+        };
+      } catch (e) {}
+      try {
+        var H = win.HTMLElement.prototype, F = win.HTMLFormElement.prototype;
+        var realClick = H.click;
+        H.click = function () {
+          if (codeClick(this)) { blocked('link'); return; }
+          return realClick.apply(this, arguments);
+        };
+        var realDispatch = win.EventTarget.prototype.dispatchEvent;
+        H.dispatchEvent = function (ev) {
+          if (ev && ev.type === 'click' && codeClick(this)) { blocked('link'); return false; }
+          return realDispatch.apply(this, arguments);
+        };
+        ['submit', 'requestSubmit'].forEach(function (k) {
+          var real = F[k];
+          if (!real) return;
+          F[k] = function () {
+            if (g.on && outbound(this.action) && this.target && this.target !== '_self') { blocked('form'); return; }
+            return real.apply(this, arguments);
+          };
+        });
+      } catch (e) {}
+    }
+    guardWindow(window);
     try {
-      window.open = function (url) {
-        // A new window for another site, or an empty one (ad code fills it
-        // later). A new window for a page of this site is allowed.
-        if (g.on && (!url || /^(about:|javascript:)/i.test(String(url)) || other(url))) { blocked('window'); return fakeWindow(); }
-        return realOpen.apply(window, arguments);
+      // Frames of this site: put the guard on them as soon as code can reach them.
+      var cw = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
+      var guardFrame = function (f) { try { var w = cw.get.call(f); if (w && w.document) guardWindow(w); } catch (e) {} };
+      g.guardFrame = guardFrame;
+      Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', { configurable: true, enumerable: cw.enumerable,
+        get: function () { guardFrame(this); return cw.get.call(this); } });
+      // Something added to the page: guard its frames at once, and drop a page
+      // refresh tag that would send this page to another site.
+      var refreshAway = function (n) {
+        return n.nodeName === 'META' && /refresh/i.test(n.getAttribute('http-equiv') || '') &&
+          outbound(((n.getAttribute('content') || '').match(/url\s*=\s*['"]?([^'";]+)/i) || [])[1] || '');
       };
+      var afterAdd = function (n) {
+        if (!n || n.nodeType !== 1) return;
+        if (n.nodeName === 'IFRAME') guardFrame(n);
+        else if (n.firstElementChild) Array.prototype.forEach.call(n.getElementsByTagName('iframe'), guardFrame);
+      };
+      var N = Node.prototype, E = Element.prototype;
+      [['appendChild', N, 0], ['insertBefore', N, 0], ['replaceChild', N, 0], ['append', E, -1], ['prepend', E, -1], ['before', E, -1], ['after', E, -1]].forEach(function (m) {
+        var real = m[1][m[0]];
+        if (!real) return;
+        m[1][m[0]] = function () {
+          var args = Array.prototype.slice.call(arguments), nodes = m[2] === 0 ? [args[0]] : args;
+          if (g.on && nodes.some(function (n) { return n && n.nodeType === 1 && refreshAway(n); })) {
+            blocked('refresh');
+            if (m[2] === 0) return args[0];
+            args = args.filter(function (n) { return !(n && n.nodeType === 1 && refreshAway(n)); });
+          }
+          var out = real.apply(this, args);
+          if (g.on) nodes.forEach(afterAdd);
+          return out;
+        };
+      });
     } catch (e) {}
-    // Clicks that the site's code makes on a link to another site. Some ad code
-    // makes a link that is not on the page and clicks it.
-    function codeClick(a) { return g.on && a && a.href && other(a.href) && !(a.href === g.okUrl && Date.now() - g.okAt < 2000); }
+    // Requests and boxes that do not come from your tap.
     try {
-      var realClick = HTMLAnchorElement.prototype.click;
-      HTMLAnchorElement.prototype.click = function () {
-        if (codeClick(this)) { blocked('link'); return; }
-        return realClick.apply(this, arguments);
-      };
-      var realDispatch = HTMLAnchorElement.prototype.dispatchEvent;
-      HTMLAnchorElement.prototype.dispatchEvent = function (ev) {
-        if (ev && ev.type === 'click' && codeClick(this)) { blocked('link'); return false; }
-        return realDispatch.apply(this, arguments);
-      };
-      var realSubmit = HTMLFormElement.prototype.submit;
-      HTMLFormElement.prototype.submit = function () {
-        if (g.on && other(this.action) && this.target && this.target !== '_self') { blocked('form'); return; }
-        return realSubmit.apply(this, arguments);
-      };
+      if (window.Notification && Notification.requestPermission) {
+        var realAsk = Notification.requestPermission;
+        Notification.requestPermission = function () {
+          if (g.on && !fromYou()) { blocked('notification'); return Promise.resolve(Notification.permission === 'granted' ? 'granted' : 'default'); }
+          return realAsk.apply(Notification, arguments);
+        };
+      }
+      var realAlert = window.alert, realPrompt = window.prompt;
+      window.alert = function () { if (g.on && !fromYou()) { blocked('alert'); return; } return realAlert.apply(window, arguments); };
+      window.prompt = function () { if (g.on && !fromYou()) { blocked('alert'); return null; } return realPrompt.apply(window, arguments); };
     } catch (e) {}
-    // Clicks on the page. A real tap on a visible link to another site is
-    // allowed. A click made by code, or a tap on an invisible link, is not.
+    // Clicks on the page. A click made by code, or a tap on an invisible link,
+    // on a link to another site: blocked. Your own tap on a visible one: Scroller
+    // asks first (when the bar is on the page).
     document.addEventListener('click', function (e) {
       if (!g.on || !e.target || !e.target.closest) return;
       var a = e.target.closest('a[href], area[href]');
-      if (!a || !other(a.href)) return;
+      if (!a || !outbound(a.href)) return;
+      if (a.href === g.okUrl && Date.now() - g.okAt < 2000) return;
       if (!e.isTrusted || g.invisible(a)) { e.preventDefault(); e.stopImmediatePropagation(); blocked('link'); return; }
+      if (g.askLeave) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        g.askLeave(a.href, a.target && a.target !== '_self' && a.target !== '_top' && a.target !== '_parent');
+        return;
+      }
       g.okUrl = a.href; g.okAt = Date.now();
     }, true);
     // The site's code sends this page to another site (for example on your
@@ -145,7 +252,7 @@ window.__scrollerAuto = true;
     try {
       if (window.navigation && navigation.addEventListener) {
         navigation.addEventListener('navigate', function (e) {
-          if (!g.on || !e.cancelable || !e.destination || !other(e.destination.url)) return;
+          if (!g.on || !e.cancelable || !e.destination || !outbound(e.destination.url)) return;
           if (e.destination.url === g.okUrl && Date.now() - g.okAt < 2000) return;
           e.preventDefault();
           blocked('redirect');
@@ -291,6 +398,10 @@ window.__scrollerAuto = true;
     '.ver{font-size:10px;opacity:.6;padding:2px 0 4px;cursor:pointer}' +
     '.dbg{display:none;position:absolute;left:82px;bottom:0;width:250px;white-space:pre-wrap;padding:8px 10px;' +
     'border-radius:10px;background:rgba(20,20,24,.9);color:#fff;font:11px/1.45 ui-monospace,Menlo,monospace}' +
+    '.ask{display:none;position:absolute;left:82px;top:20%;width:240px;padding:12px;border-radius:12px;background:rgba(20,20,24,.95);color:#fff;' +
+    'font:14px -apple-system,system-ui,sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.4)}' +
+    '.ask div{margin-bottom:10px;word-break:break-all}.ask button{width:auto;height:36px;line-height:36px;padding:0 16px;margin-right:8px;' +
+    'border-radius:10px;background:rgba(255,255,255,.18)}.ask .askopen{background:#0a5cff}' +
     '.note{display:none;position:absolute;left:82px;top:50%;transform:translateY(-50%);white-space:nowrap;padding:8px 12px;' +
     'border-radius:10px;background:rgba(20,20,24,.85);color:#fff;font:13px -apple-system,system-ui,sans-serif}';
   // Some sites block style tags. A constructed style sheet still works there.
@@ -493,7 +604,8 @@ window.__scrollerAuto = true;
   function place() {
     host.style.left = right ? 'auto' : 'max(10px,env(safe-area-inset-left))';
     host.style.right = right ? 'max(10px,env(safe-area-inset-right))' : 'auto';
-    [note, dbg].forEach(function (p) {
+    [note, dbg, ask].forEach(function (p) {
+      if (!p) return;
       p.style.left = right ? 'auto' : '82px';
       p.style.right = right ? '82px' : 'auto';
     });
@@ -775,7 +887,7 @@ window.__scrollerAuto = true;
       'Images loading: ' + imgs + ' of ' + list.length + '\n' +
       'Next: ' + (autoNext ? 'on' : 'OFF') + ', ' + nextSeen + '\n' +
       'Loaded early: ' + (pre ? (pre.ready ? 'yes' : 'in progress') : 'no') + '\n' +
-      'Clean: ' + (clean ? 'on' : 'OFF') + ', pop-ups blocked ' + guard.popups + ', ads hidden ' + cleanHid + ', closed ' + cleanClosed + '\n' +
+      'Clean: ' + (clean ? 'on' : 'OFF') + ', pop-ups blocked ' + guard.popups + ', ads hidden ' + cleanHid + ', closed ' + cleanClosed + ', frames locked ' + lockedFrames.length + '\n' +
       'Size: ' + size + '%, units ' + rectF.toFixed(2) + ' / ' + boxF.toFixed(2) + '\n' +
       'Last message: ' + (lastSaid || '-');
   }
@@ -877,6 +989,8 @@ window.__scrollerAuto = true;
   // Open the next chapter as a new page. Tap the bookmark there, and it starts playing.
   function openNext(url) {
     save('scroller-resume', Date.now());
+    // Scroller asked for this page, so the pop-up guard lets it through.
+    try { guard.okUrl = new URL(url, location.href).href; guard.okAt = Date.now(); } catch (e) {}
     location.href = url;
   }
 
@@ -1044,11 +1158,40 @@ window.__scrollerAuto = true;
   // the close button of a box that covers the page. If there is none, it hides
   // the box when it looks like an ad. A box that does not look like an ad (for
   // example a cookie notice) stays. Clean off puts everything back.
-  var cleanHid = 0, cleanClosed = 0, hiddenEls = [], styledEls = [], tappedAt = [], lastBlockSay = 0;
+  var cleanHid = 0, cleanClosed = 0, hiddenEls = [], styledEls = [], tappedAt = [], lastBlockSay = 0, lockedFrames = [];
   var AD_WORDS = /^(ad|ads|adv|advert|adverts|advertising|advertisement|adbox|adsbox|adslot|adunit|adwrap|adcontainer|adbanner|banner-ad|bannerad|sponsor|sponsored|popunder|popads|interstitial|preroll)$/;
   var AD_NETS = /adsterra|propeller|popads|popcash|exoclick|exosrv|juicyads|adcash|hilltop|monetag|clickadu|galaksion|a-ads|ezoic|googlesyndication|doubleclick|adservice|outbrain|taboola|mgid|revcontent|adnxs|pubmatic|criteo|onclicka|admaven|realsrv|tsyndicate|ad-maven|adskeeper/i;
   var AD_SIZES = ['300x250', '728x90', '320x50', '320x100', '160x600', '300x600', '970x90', '970x250', '468x60', '336x280', '250x250', '120x600'];
   var CLOSE_WORDS = /^(×|✕|✖|✗|x|close|close ad|close this ad|skip|skip ad|skip ads|no thanks|no, thanks|dismiss|閉じる|닫기|关闭|關閉|cerrar|fermer|schließen)$/;
+  // Your tap on a link to another site (or on a link that passes you on to one):
+  // ask first, so an accidental tap on an ad does not take you away.
+  var ask = document.createElement('div');
+  ask.className = 'ask';
+  var askText = document.createElement('div');
+  var askOpen = document.createElement('button'), askStay = document.createElement('button');
+  askOpen.textContent = 'Open'; askStay.textContent = 'Stay';
+  askOpen.className = 'askopen';
+  ask.appendChild(askText); ask.appendChild(askOpen); ask.appendChild(askStay);
+  shadow.appendChild(ask);
+  var askUrl = '', askNew = false, askT = 0;
+  function askClose() { ask.style.display = 'none'; askUrl = ''; clearTimeout(askT); }
+  askStay.addEventListener('click', askClose);
+  askOpen.addEventListener('click', function () {
+    var u = askUrl, n = askNew;
+    askClose();
+    if (!u) return;
+    guard.okUrl = u; guard.okAt = Date.now();
+    if (n && guard.realOpen) guard.realOpen(u); else location.assign(u);
+  });
+  guard.askLeave = function (url, newTab) {
+    var name = url;
+    try { name = new URL(url).hostname || url; } catch (e) {}
+    askText.textContent = 'Open a link to ' + name + '?';
+    askUrl = url; askNew = newTab;
+    ask.style.display = 'block';
+    clearTimeout(askT);
+    askT = setTimeout(askClose, 10000);
+  };
   guard.onBlock = function () {
     if (Date.now() - lastBlockSay > 8000) { lastBlockSay = Date.now(); say('Pop-up blocked'); }
   };
@@ -1058,6 +1201,8 @@ window.__scrollerAuto = true;
   }
   function adWords(e) {
     var w = words(e);
+    // Names that say "no ads" (for example "no-ads", "ad-free").
+    if (/no-?ads?\b|ad-?free|without-?ads/i.test(w.join(' '))) return false;
     for (var i = 0; i < w.length; i++) if (AD_WORDS.test(w[i]) || AD_NETS.test(w[i])) return true;
     return false;
   }
@@ -1071,9 +1216,16 @@ window.__scrollerAuto = true;
   // pages), the bar, the part that scrolls, or many links of this site (menus).
   function keep(e) {
     if (e === document.body || e === document.documentElement || e === host || e.contains(host) || (tgt && tgt !== root && e.contains(tgt))) return true;
-    var big = 0, imgs = e.querySelectorAll('img');
-    for (var i = 0; i < imgs.length && big < 2; i++) if (imgs[i].offsetHeight > 250 && imgs[i].offsetWidth > 250) big++;
-    if (big >= 2) return true;
+    // Big images: the chapter. Images that have not loaded yet have no size
+    // (the site loads them later), so count them too.
+    var big = 0, waiting = 0, imgs = e.querySelectorAll('img');
+    for (var i = 0; i < imgs.length && big < 2 && waiting < 3; i++) {
+      if (imgs[i].offsetHeight > 250 && imgs[i].offsetWidth > 250) big++;
+      else if (!imgs[i].complete || !imgs[i].naturalWidth) waiting++;
+    }
+    if (big >= 2 || waiting >= 3) return true;
+    // Ads are not taller than two screens.
+    if (e.offsetHeight > innerHeight * 2) return true;
     var own = 0, links = e.querySelectorAll('a[href]');
     for (var j = 0; j < links.length && own < 4; j++) if (!guard.other(links[j].href)) own++;
     return own >= 4;
@@ -1101,7 +1253,12 @@ window.__scrollerAuto = true;
   function cleanUndo() {
     hiddenEls.forEach(function (h) { h[0].__scrollerHidden = false; if (h[1]) h[0].style.setProperty('display', h[1], h[2]); else h[0].style.removeProperty('display'); });
     styledEls.forEach(function (h) { if (h[2]) h[0].style.setProperty(h[1], h[2], h[3]); else h[0].style.removeProperty(h[1]); });
-    hiddenEls = []; styledEls = []; tappedAt = [];
+    lockedFrames.forEach(function (fr) {
+      fr.__scrollerLocked = false;
+      fr.removeAttribute('sandbox');
+      if (fr.isConnected) fr.setAttribute('src', fr.getAttribute('src'));
+    });
+    hiddenEls = []; styledEls = []; tappedAt = []; lockedFrames = [];
   }
   // How much of the screen the box covers, from 0 to 1.
   function covers(e) {
@@ -1154,18 +1311,36 @@ window.__scrollerAuto = true;
       if (cs.position !== 'fixed' && cs.position !== 'sticky' && !(cs.position === 'absolute' && (parseInt(cs.zIndex, 10) || 0) >= 1000)) continue;
       if (cs.display === 'none' || cs.visibility === 'hidden') continue;
       var part = covers(b);
+      // A box that showed up just after your own tap on a button of the site
+      // is yours (for example a menu you opened). Clean does not close it.
+      if (!b.__scrollerSeen) {
+        b.__scrollerSeen = Date.now();
+        if (b.__scrollerSeen - guard.ctrlAt < 2500) b.__scrollerYours = true;
+      }
       if (part === 0 || keep(b)) continue;
       if (part > 0.25) {
         // A box that covers the page: an invisible trap first, then a close button, then an ad.
-        if (parseFloat(cs.opacity) < 0.05 || (b.nodeName === 'A' && guard.other(b.href))) { setStyle(b, 'pointer-events', 'none'); hide(b); acted = true; continue; }
-        if (tapClose(b)) { acted = true; continue; }
+        if (parseFloat(cs.opacity) < 0.05 || (b.nodeName === 'A' && guard.outbound(b.href))) { setStyle(b, 'pointer-events', 'none'); hide(b); acted = true; continue; }
+        if (!b.__scrollerYours && tapClose(b)) { acted = true; continue; }
         if (adLike(b)) { hide(b); acted = true; }
       } else if (adLike(b)) {
         // An ad bar fixed to the top or bottom of the screen.
         hide(b); acted = true;
       }
     }
-    // 3. An ad that covered the page can leave the page locked. Unlock it.
+    // 3. Frames of other sites: lock them, so a tap inside (for example on an ad)
+    // cannot open a pop-up or send this page to another site. The frame loads
+    // again once with the lock.
+    var frames = document.querySelectorAll('iframe[src]');
+    for (var f = 0; f < frames.length; f++) {
+      var fr = frames[f], src = fr.getAttribute('src');
+      if (fr.__scrollerHidden || fr.__scrollerLocked || fr.hasAttribute('sandbox') || !guard.other(src)) continue;
+      fr.__scrollerLocked = true;
+      lockedFrames.push(fr);
+      fr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
+      fr.setAttribute('src', src);
+    }
+    // 4. An ad that covered the page can leave the page locked. Unlock it.
     if (acted) [document.documentElement, document.body].forEach(function (e) {
       if (/hidden|clip/.test(getComputedStyle(e).overflowY) && !styledEls.some(function (s) { return s[0] === e && s[1] === 'overflow'; })) setStyle(e, 'overflow', 'auto');
     });
@@ -1331,6 +1506,7 @@ window.__scrollerAuto = true;
     alive = false;
     // Clean ends with the bar: the guard rests, and hidden things come back.
     guard.on = false;
+    guard.askLeave = null;
     clearInterval(cleanT);
     cleanUndo();
     window.removeEventListener('pagehide', onLeave);
