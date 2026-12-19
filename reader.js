@@ -15,7 +15,7 @@
   if (other) { other.dispatchEvent(new Event('scroller-stop')); return; }
 
   // Raise this number with every update. The start page and the bar show it.
-  var VERSION = '36';
+  var VERSION = '37';
 
   // How Scroller starts:
   // - Bookmark: tapping it starts playing at once, with the saved settings.
@@ -54,7 +54,8 @@
   // - moves of this page to another site that you did not tap, and page
   //   refresh tags that point to another site,
   // - "Allow notifications?" requests and alert boxes that come without a tap
-  //   on a button.
+  //   on a button,
+  // - the "back button trap" (copies of this page in the history).
   // Your own tap on a link to another site, or on a link that passes you on to
   // another site, asks first (when the bar is on the page).
   // guard.on is true while the bar is on the page and Clean is on.
@@ -195,6 +196,16 @@
           return out;
         };
       });
+    } catch (e) {}
+    // The "back button trap": the site's code adds copies of this page to the
+    // history, so Back stays on the page (and its code then sends you to an ad).
+    // A copy of this same page that does not come from your tap is not added.
+    try {
+      var realPush = history.pushState;
+      history.pushState = function (state, title, url) {
+        if (g.on && !fromYou() && (url === undefined || url === null || here(String(url)))) { blocked('history'); return; }
+        return realPush.apply(history, arguments);
+      };
     } catch (e) {}
     // Requests and boxes that do not come from your tap.
     try {
@@ -803,7 +814,7 @@
       var url = null, href = a.getAttribute('href');
       if (href && !/^(#|javascript:)/i.test(href.trim())) {
         try { url = new URL(href, location.href); } catch (e) { return; }
-        if (url.origin !== location.origin || !/^https?:/.test(url.protocol)) return;
+        if (url.origin !== location.origin || !/^https?:/.test(url.protocol) || guard.outbound(url.href)) return;
         url = url.href.split('#')[0];
         if (visited.indexOf(url) >= 0) return;
       }
@@ -1136,7 +1147,9 @@
   // the close button of a box that covers the page. If there is none, it hides
   // the box when it looks like an ad. A box that does not look like an ad (for
   // example a cookie notice) stays. Clean off puts everything back.
-  var cleanHid = 0, cleanClosed = 0, hiddenEls = [], styledEls = [], tappedAt = [], lastBlockSay = 0, lockedFrames = [];
+  var cleanHid = 0, cleanClosed = 0, hiddenEls = [], styledEls = [], tappedAt = [], lastBlockSay = 0, lockedFrames = [], labelTurn = 0;
+  // The label that sites must put on an ad, in some languages.
+  var AD_LABEL = /^\s*(advertisements?|advertising|sponsored|ads?|publicit[ée]|anzeige|publicidad|pubblicit[àa]|reklama|iklan|quảng cáo|광고|広告|广告|廣告)\s*$/i;
   var AD_WORDS = /^(ad|ads|adv|advert|adverts|advertising|advertisement|adbox|adsbox|adslot|adunit|adwrap|adcontainer|adbanner|banner-ad|bannerad|sponsor|sponsored|popunder|popads|interstitial|preroll)$/;
   var AD_NETS = /adsterra|propeller|popads|popcash|exoclick|exosrv|juicyads|adcash|hilltop|monetag|clickadu|galaksion|a-ads|ezoic|googlesyndication|doubleclick|adservice|outbrain|taboola|mgid|revcontent|adnxs|pubmatic|criteo|onclicka|admaven|realsrv|tsyndicate|ad-maven|adskeeper/i;
   var AD_SIZES = ['300x250', '728x90', '320x50', '320x100', '160x600', '300x600', '970x90', '970x250', '468x60', '336x280', '250x250', '120x600'];
@@ -1214,8 +1227,12 @@
     var inner = e.querySelectorAll('[class],[id],iframe');
     for (var i = 0; i < inner.length && i < 60; i++) if (adWords(inner[i]) || (inner[i].nodeName === 'IFRAME' && adFrame(inner[i]))) return true;
     var links = e.querySelectorAll('a[href]'), outside = 0;
-    for (var j = 0; j < links.length; j++) if (guard.other(links[j].href)) outside++;
-    return links.length > 0 && outside === links.length && (e.textContent || '').trim().length < 200;
+    for (var j = 0; j < links.length; j++) if (guard.outbound(links[j].href)) outside++;
+    if (!links.length || outside < links.length || (e.textContent || '').trim().length >= 200) return false;
+    // A notice with a real button (for example "Accept" or "OK") is not an ad.
+    var btns = e.querySelectorAll('button, input[type="button"], input[type="submit"]');
+    for (var k = 0; k < btns.length; k++) if ((btns[k].textContent || btns[k].value || '').trim().length > 1) return false;
+    return true;
   }
   function hide(e) {
     if (e.__scrollerHidden) return;
@@ -1231,12 +1248,21 @@
   function cleanUndo() {
     hiddenEls.forEach(function (h) { h[0].__scrollerHidden = false; if (h[1]) h[0].style.setProperty('display', h[1], h[2]); else h[0].style.removeProperty('display'); });
     styledEls.forEach(function (h) { if (h[2]) h[0].style.setProperty(h[1], h[2], h[3]); else h[0].style.removeProperty(h[1]); });
-    lockedFrames.forEach(function (fr) {
+    lockedFrames.forEach(function (l) {
+      var fr = l[0];
       fr.__scrollerLocked = false;
-      fr.removeAttribute('sandbox');
-      if (fr.isConnected) fr.setAttribute('src', fr.getAttribute('src'));
+      if (l[1] === null) fr.removeAttribute('sandbox'); else fr.setAttribute('sandbox', l[1]);
+      if (fr.isConnected) reloadFrame(fr);
     });
     hiddenEls = []; styledEls = []; tappedAt = []; lockedFrames = [];
+  }
+  // Load a frame again, so its new lock works. It replaces the frame's page in
+  // the history: a new history entry would make Back go back in the frame
+  // first, and not leave the page.
+  function reloadFrame(fr) {
+    var src = fr.getAttribute('src');
+    try { fr.contentWindow.location.replace(new URL(src, location.href).href); }
+    catch (e) { fr.setAttribute('src', src); }
   }
   // How much of the screen the box covers, from 0 to 1.
   function covers(e) {
@@ -1280,6 +1306,21 @@
         if (!keep(e)) { hide(e); acted = true; }
       }
     }
+    // Links that the site marks as paid (rel="sponsored").
+    var paid = document.querySelectorAll('a[rel~="sponsored"]');
+    for (var p = 0; p < paid.length && p < 100; p++) if (!paid[p].__scrollerHidden && !keep(paid[p])) { hide(paid[p]); acted = true; }
+    // Boxes with only a label such as "Advertisement" in them, at the top: the
+    // ad is in the same box. Many sites give their ad boxes random names, but
+    // they must show this label. (Every 5 s, because it looks at many things.)
+    if (++labelTurn % 5 === 1) {
+      var small = document.querySelectorAll('div, span, p, small, center, h4, h5, h6, label');
+      for (var q = 0; q < small.length && q < 4000; q++) {
+        var lb = small[q];
+        if (lb.childElementCount || !AD_LABEL.test(lb.textContent || '') || host.contains(lb)) continue;
+        var box = lb.parentElement;
+        if (box && !box.__scrollerHidden && box !== document.body && !keep(box)) { hide(box); acted = true; }
+      }
+    }
     // 2. Boxes fixed to the screen: the top two levels of the page, where sites put them.
     var tops = document.querySelectorAll('body > *, body > * > *');
     for (var j = 0; j < tops.length && j < 600; j++) {
@@ -1296,9 +1337,12 @@
         if (b.__scrollerSeen - guard.ctrlAt < 2500) b.__scrollerYours = true;
       }
       if (part === 0 || keep(b)) continue;
+      // A frame of another site fixed to the screen: an ad (not a "prove you
+      // are human" box).
+      if (b.nodeName === 'IFRAME' && guard.other(b.getAttribute('src') || '') && !/captcha|challenges\.cloudflare/i.test(b.getAttribute('src') || '')) { hide(b); acted = true; continue; }
       if (part > 0.25) {
         // A box that covers the page: an invisible trap first, then a close button, then an ad.
-        if (parseFloat(cs.opacity) < 0.05 || (b.nodeName === 'A' && guard.outbound(b.href))) { setStyle(b, 'pointer-events', 'none'); hide(b); acted = true; continue; }
+        if (parseFloat(cs.opacity) < 0.05 || (b.nodeName === 'A' && (guard.outbound(b.href) || !(b.textContent || '').trim() && !b.querySelector('img,picture,video,canvas,svg')))) { setStyle(b, 'pointer-events', 'none'); hide(b); acted = true; continue; }
         if (!b.__scrollerYours && tapClose(b)) { acted = true; continue; }
         if (adLike(b)) { hide(b); acted = true; }
       } else if (adLike(b)) {
@@ -1309,14 +1353,18 @@
     // 3. Frames of other sites: lock them, so a tap inside (for example on an ad)
     // cannot open a pop-up or send this page to another site. The frame loads
     // again once with the lock.
+    // A frame that has its own lock, but one that lets pop-ups through, gets
+    // those parts of its lock taken away.
     var frames = document.querySelectorAll('iframe[src]');
     for (var f = 0; f < frames.length; f++) {
-      var fr = frames[f], src = fr.getAttribute('src');
-      if (fr.__scrollerHidden || fr.__scrollerLocked || fr.hasAttribute('sandbox') || !guard.other(src)) continue;
+      var fr = frames[f], src = fr.getAttribute('src'), had = fr.getAttribute('sandbox');
+      if (fr.__scrollerHidden || fr.__scrollerLocked || !guard.other(src)) continue;
+      if (had !== null && !/allow-(popups|top-navigation)/i.test(had)) continue;
       fr.__scrollerLocked = true;
-      lockedFrames.push(fr);
-      fr.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
-      fr.setAttribute('src', src);
+      lockedFrames.push([fr, had]);
+      fr.setAttribute('sandbox', had === null ? 'allow-scripts allow-same-origin allow-forms allow-presentation' :
+        had.split(/\s+/).filter(function (t) { return !/^allow-(popups|top-navigation)/i.test(t); }).join(' '));
+      reloadFrame(fr);
     }
     // 4. An ad that covered the page can leave the page locked. Unlock it.
     if (acted) [document.documentElement, document.body].forEach(function (e) {

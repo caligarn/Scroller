@@ -17,11 +17,11 @@ You can also add the Scroller page to your Home Screen (**Share**, then **Add to
 
 ## Version
 
-The start page shows the version (for example "Version 36"). The bar shows it in the settings, under the close button (for example "v36"). If the bar shows a lower number than the start page, your bookmark is old: copy it again. Each update raises the number by 1. To change it, edit `VERSION` near the top of `reader.js`, then run `node tools/make-userscript.js` to update the Userscripts version.
+The start page shows the version (for example "Version 37"). The bar shows it in the settings, under the close button (for example "v37"). If the bar shows a lower number than the start page, your bookmark is old: copy it again. Each update raises the number by 1. To change it, edit `VERSION` near the top of `reader.js`, then run `node tools/make-userscript.js` to update the Userscripts version.
 
 ### Status panel
 
-Open the settings (**⋯**) and tap the version (for example "v36") to show or hide the status panel. It shows what Scroller sees: which part of the page scrolls, the place on the page, how long the page has been stuck, images still loading, the next chapter link it found, and what Clean blocked, hid, and closed. If something goes wrong, take a screenshot with the panel open.
+Open the settings (**⋯**) and tap the version (for example "v37") to show or hide the status panel. It shows what Scroller sees: which part of the page scrolls, the place on the page, how long the page has been stuck, images still loading, the next chapter link it found, and what Clean blocked, hid, and closed. If something goes wrong, take a screenshot with the panel open.
 
 ## Use it
 
@@ -65,15 +65,17 @@ While the bar is on the page, **Clean** (in the settings) works against ads. It 
 - **Pop-ups:** it blocks new windows and tabs that the site's code opens. A new window for a page of the same site is allowed only just after you tap a button or link of the site. It also blocks the "tab-under" trick (a copy of the page opens in a new tab, and the old tab goes to an ad).
 - **Clicks by code:** it blocks clicks that the site's code makes on links to other sites (also on a part inside a link, on a link that is not on the page, or from a hidden frame), and forms that the code sends to another site in a new tab.
 - **Traps:** it removes invisible links that cover the page to catch your taps.
-- **Ads in frames:** frames from other sites are locked. A tap inside an ad frame cannot open a pop-up or move the page to another site. Links inside other frames (for example a comments box) also do not open while Clean is on.
+- **Back button trap:** some sites add copies of the page to the history, so **Back** stays on the page or goes to an ad. Clean does not let the site's code add copies of the page without your tap, and it blocks the move to the ad.
+- **Ads in frames:** frames from other sites are locked (also frames that the site locked in a way that still lets pop-ups through). A tap inside an ad frame cannot open a pop-up or move the page to another site. Links inside other frames (for example a comments box) also do not open while Clean is on.
 - **Redirects:** it blocks a move of the page to another site that you did not tap, and a page refresh tag that points to another site. The first needs a browser that has the Navigation API (recent Safari versions have it).
 - **Boxes and requests:** it blocks "Allow notifications?" requests and alert boxes that do not come from your tap.
 - **Accidental taps:** when you tap a link to another site (for example an ad that Clean did not find), Scroller asks first: **Open** or **Stay**. Links that pass you on to another site (for example `/out?url=...`) also ask first. If you do nothing, the question goes away after 10 seconds.
-- **Ads in the page:** it hides ad frames and ad boxes, and ad bars fixed to the top or bottom of the screen.
+- **Ads in the page:** it hides ad frames and ad boxes, and ad bars fixed to the top or bottom of the screen. Many manga sites give their ad boxes random names, so Clean also looks for the label that ads must show ("Advertisement", "Sponsored", "광고", "広告" and more), for links marked as paid, for frames of other sites fixed to the screen, and for small boxes that look like a message but only link to other sites.
+- **Fake "Next chapter" buttons:** Scroller never uses a link to another site, or a link that passes you on to one, as the next chapter.
 - **Boxes that cover the page:** it taps their close button (for example "×", "Close", or "Skip"). If there is none and the box looks like an ad, it hides the box. Boxes that do not look like ads, such as a cookie notice, stay. A box that opens just after you tap a button of the site (for example a chapter menu) stays open.
 - Turn **Clean** off if a site needs something that it hides or blocks. Everything comes back.
 
-Limits: Clean cannot stop ads from loading (a Safari ad blocker app such as AdGuard or Wipr does that). The bookmark starts Clean only when you tap it, so a pop-up that the site set up before that can get through. The Userscripts app version starts Clean when the page starts to load, so it catches more. A page that Safari opens without Scroller (before you tap the bookmark) is not protected. For more protection, also turn on **Block Pop-ups** in Settings, Apps, Safari.
+Limits: some sites check if their ads are hidden, and then show a "Turn off your ad blocker" message or stop the page. Turn Clean off on those sites. Clean cannot stop ads from loading (a Safari ad blocker app such as AdGuard or Wipr does that). The bookmark starts Clean only when you tap it, so a pop-up that the site set up before that can get through, and copies of the page that the site added to the history before that stay (then **Back** can need more than one tap, but it does not go to the ad). The Userscripts app version starts Clean when the page starts to load, so it catches more. A page that Safari opens without Scroller (before you tap the bookmark) is not protected. For more protection, also turn on **Block Pop-ups** in Settings, Apps, Safari.
 
 ### No tapping: the Userscripts app
 
